@@ -31,6 +31,10 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  assert not target.exists()
  test('New-HardwareProject',*ns,'-Approval','模拟确认')
  assert 'QA-001' in (target/qa).read_text(encoding='utf8')
+ state=(target/'项目状态.md').read_text(encoding='utf8')
+ assert state.split('## 当前阶段')[1].strip().startswith('正式'),state
+ assert '预研' in state
+ assert (target/qa).parent.joinpath('交流记录/.gitkeep').is_file()
  test('Test-ProjectStructure',*ns)
  test('New-HardwareProject',*ns,'-Approval','模拟确认',fail=True)
  test('New-ResearchProject','-Name','../错误',fail=True)

@@ -30,6 +30,10 @@ def snapshot(p):
   safe(f)
   if f.is_file():out[str(f.relative_to(p))]=digest(f)
  return out
+def keep(folder):
+ safe(folder)
+ folder.mkdir(exist_ok=True,parents=True)
+ if not any(folder.iterdir()):put(folder/'.gitkeep','')
 def setup(name,approval,formal):
  check(not formal or approval.strip(),'缺立项依据')
  x,y=pre/name,projects/name
@@ -61,11 +65,18 @@ def setup(name,approval,formal):
  else:target.mkdir()
  for p,v in files.items():
   if not (target/p).exists():put(target/p,v)
- (target/q/'交流记录').mkdir(exist_ok=True,parents=True)
+ keep(target/q/'交流记录')
  state=target/'项目状态.md'
  text=read(state)
- new=text.replace('## 当前阶段\n\n待记录',f'## 当前阶段\n\n{phase} · {today}',1)
- if new==text:new=text+f'\n\n## 状态更新 {today}\n\n{phase}\n'
+ heading='## 当前阶段'
+ match=re.search(r'(?ms)^## 当前阶段[ \t]*\n(.*?)(?=^## |\Z)',text)
+ current=f'{heading}\n\n{phase} · {today}\n\n'
+ if match:
+  previous=match.group(1).strip()
+  new=text[:match.start()]+current+text[match.end():]
+  if previous and previous!='待记录':
+   new+=f'\n## 转阶段前记录 · {today}\n\n{previous}\n'
+ else:new=current+text
  change(state,text,new)
  if matches:
   readme=target/'README.md'
@@ -76,7 +87,7 @@ def setup(name,approval,formal):
 def inspect(p):
  safe(p)
  req=['README.md','项目状态.md']+[q/(s+'.md') for s in '项目背景 产品最小定义 原始需求 Q&A 立项评估'.split()]
- if p.parent==projects:req+=['AGENTS.md','立项记录.md',q/'需求清单.md',q/'项目专属规则.md',q/'规则例外记录.md']
+ if p.parent==projects:req+=['AGENTS.md','立项记录.md',q/'需求变更记录.md',q/'需求清单.md',q/'项目专属规则.md',q/'规则例外记录.md']
  for f in req:check((p/f).is_file(),p/f)
  check((p/q/'交流记录').is_dir(),'缺交流目录')
  check(any(l.startswith('|'+p.name+'|') and p.as_posix()+'/' in unquote(l) for l in read(index).splitlines()),'缺索引 '+p.name)
@@ -135,7 +146,7 @@ def stage(p,phase,create):
  check(phase in folders,'阶段可选 '+str(list(folders)))
  for sub in folders[phase]:
   path=p/sub;safe(path)
-  if create:path.mkdir(parents=True,exist_ok=True)
+  if create:keep(path)
   check(path.is_dir(),path)
  notes={'架构':'设计决策','选型':'元器件选型','实测':'测试记录','复盘':'项目复盘'}
  if phase in notes:
