@@ -130,7 +130,35 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  test('New-ResearchProject','-Name','直接立项',fail=True)
  test('New-ResearchProject','-Name','下一台')
  assert uid(b/P/'00-想法与预研'/'下一台')=='HW-0003'
+ for n in ['README.md','AGENTS.md','01-管理与规范/规则与文档索引.md','03-开发工具/Skill管理与索引.md','.agents/skills/hardware-workspace/SKILL.md']:
+  (b/n).parent.mkdir(exist_ok=True,parents=True)
+  (b/n).write_text('# 入口',encoding='utf8')
+ record=b/'更新记录.md'
+ record.write_text('# 尚无记录',encoding='utf8')
+ test('Check-Workspace','-Level','L1','-Name','HW-0001')
+ test('Check-Workspace','-Level','L2',*ns,'-Phase','选型')
+ test('Check-Workspace','-Level','L3','-Scope','Resources',fail=True)
+ assert record.read_text(encoding='utf8')=='# 尚无记录'
  test('Test-Documentation')
  (target/'故障注入.md').write_text('[失效](missing.md)',encoding='utf8')
  test('Test-Documentation',fail=True)
+ test('Check-Workspace','-Level','L1',*ns)
+ test('Check-Workspace','-Level','L2',*ns,fail=True)
+ import runpy,datetime,sys
+ current=Path.cwd()
+ original=sys.argv
+ try:
+  sys.argv=['workspace.py','Check-Workspace','--level=L1']
+  due=runpy.run_path(str(b/A/'workspace.py'))['review_due']
+  base=datetime.date(2026,12,17)
+  heading='## ARCH-011 全面复核完成 '
+  line=heading+str(base)
+  assert '无完成记录' in due('',base)
+  assert '下次' in due(line,base+datetime.timedelta(days=29))
+  assert '已到期' in due(line,base+datetime.timedelta(days=30))
+  assert '异常' in due(line,base-datetime.timedelta(days=1))
+  assert '异常' in due(heading+'BAD',base)
+ finally:
+  sys.argv=original
+  os.chdir(current)
  print('OK')

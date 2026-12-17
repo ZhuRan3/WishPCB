@@ -177,9 +177,9 @@ def environment(sync):
   result=json.loads(call('session','list'))
   check(result.get('ok'),result)
   print('活动会话',sum(x.get('status')=='alive' for x in result['value']))
-def docs():
+def docs(base=Path('.')):
  count=0
- for p in Path('.').rglob('*.md'):
+ for p in base.rglob('*.md'):
   if set(p.parts)&{'.git','临时文件','测试工程'} or p.is_relative_to(official) and p.parent.name.startswith('V'):continue
   count+=1
   for ref in re.findall(r'\]\(([^)\n]+)\)',re.sub(r'~~~.*?~~~|```.*?```','',read(p),flags=re.S)):
@@ -344,7 +344,90 @@ def revise(p,a):
   else:put(log,content)
   print(uid,event,rev)
  finally:lock.unlink()
+def full_check():
+ for i in range(1,8):check(len(list(root.glob(f'0{i}-*/README.md')))==1,i)
+ idx=read(Path('01-管理与规范/规则与文档索引.md'))
+ for f in Path('01-管理与规范').glob('*.md'):
+  if f.stem not in ['规则与文档索引','README','工作空间建设方案']:check(f.name in idx,f)
+ identity_map()
+ for base in [pre,projects]:
+  for p in base.iterdir():
+   if p.is_dir() and p.name not in ['00-想法与预研','99-历史归档']:inspect(p,verified=True)
+ docs();skills();audit_all();print('基础结构通过；专业阶段按清单另审')
+
+def review_due(text,now):
+ prefix='## ARCH-011 全面复核完成 '
+ dates=[]
+ for line in text.splitlines():
+  if line.startswith(prefix):
+   try:
+    date=datetime.date.fromisoformat(line[len(prefix):])
+    if date>now or (dates and date<dates[-1]):return '日期异常，需全面复核'
+    dates.append(date)
+   except ValueError:return '日期异常，需全面复核'
+ if not dates:return '无完成记录，需全面复核'
+ due=dates[-1]+datetime.timedelta(days=30)
+ return ('已到期，需全面复核 ' if now>=due else '下次全面复核 ')+str(due)
+
+def lightweight(name):
+ for f in ['README.md','AGENTS.md','Architecture.md','项目索引.md','更新记录.md','01-管理与规范/规则与文档索引.md','03-开发工具/Skill管理与索引.md','.agents/skills/hardware-workspace/SKILL.md']:
+  check(Path(f).is_file(),f)
+ print('ARCH-011',review_due(read(Path('更新记录.md')),datetime.date.today()))
+ rules=Path('01-管理与规范/规则与文档索引.md')
+ for line in read(rules).splitlines():
+  if line.startswith('|必读|'):
+   ref=re.search(r'\]\(([^)]+)\)',line)
+   check(ref and (rules.parent/ref[1]).is_file(),'必读规则缺失 '+line)
+ if not name:return None
+ matches=[]
+ for line in read(index).splitlines():
+  fields=line.strip('|').split('|')
+  if len(fields)!=8 or not fields[3].startswith('HW-'):continue
+  label,link,_,uid,aliases=fields[:5]
+  if name.casefold() in {x.casefold() for x in [label,uid]+([] if aliases=='—' else aliases.split('、'))}:
+   matches.append((label,link,uid))
+ check(len(matches)==1,'项目未登记或名称有歧义，请复核')
+ label,link,uid=matches[0]
+ check(Path(label).name==label and label not in ('','.','..'),'项目名异常')
+ paths=[base/label for base in (pre,projects,archive) if (base/label).is_dir()]
+ check(len(paths)==1,'目标目录缺失或冲突')
+ p=paths[0]
+ safe(p)
+ check(unquote(link).endswith(']('+p.as_posix()+'/README.md)'),'目标路径与索引不符')
+ check(re.findall(r'^永久编号：(.*)$',read(p/'README.md'),re.M)==[uid],'目标编号不符')
+ inspect(p,verified=True)
+ print('目标',uid,p)
+ return p
+
+def audit_level(a):
+ check(not a.scope or a.level=='L3','Scope 只适用于 L3')
+ check(not a.phase or a.level=='L2','Phase 只适用于 L2')
+ target=lightweight(a.name)
+ if a.level=='L1':
+  print('入口检查通过，适用规则与专项技能须按任务阅读')
+  return
+ if a.level=='L2':
+  if target:
+   docs(target)
+   if a.phase:stage(target,a.phase,False)
+  else:
+   check(not a.phase,'指定阶段需要项目名')
+   docs(Path('01-管理与规范'))
+  print('局部检查完成，另核本次差异、待决和证据')
+  return
+ if a.level=='L3':
+  check(a.scope,'请选择专项范围')
+  if a.scope=='Skills':skills()
+  elif a.scope=='Docs':docs()
+  elif a.scope=='Resources':audit_all()
+  elif a.scope=='EDA':environment(False)
+  elif a.scope=='Projects':identity_map()
+  print('专项检查完成，仍须按变更运行相关回归')
+  return
+ full_check()
 parser=argparse.ArgumentParser()
+parser.add_argument('--level',choices=['L1','L2','L3','L4'],default='L4')
+parser.add_argument('--scope',choices=['','Skills','Docs','Resources','EDA','Projects'],default='')
 for arg in ('trigger','reason','base','eda','decision','evidence','issues'):
  parser.add_argument('--'+arg,default='')
 parser.add_argument('--saved',action='store_true')
@@ -364,16 +447,5 @@ elif a.action in ['Sync-LcedaDocs','Get-LcedaEnvironment']:environment(a.action=
 elif a.action=='Test-Resources':audit_all()
 elif a.action=='Test-Documentation':docs()
 elif a.action=='Test-SkillInventory':skills()
-elif a.action=='Check-Workspace':
- for f in ['README.md','AGENTS.md','Architecture.md','项目索引.md','更新记录.md','01-管理与规范/规则与文档索引.md']:
-  check(Path(f).is_file(),f)
- for i in range(1,8):check(len(list(root.glob(f'0{i}-*/README.md')))==1,i)
- idx=read(Path('01-管理与规范/规则与文档索引.md'))
- for f in Path('01-管理与规范').glob('*.md'):
-  if f.stem not in ['规则与文档索引','README','工作空间建设方案']:check(f.name in idx,f)
- identity_map()
- for base in [pre,projects]:
-  for p in base.iterdir():
-   if p.is_dir() and p.name not in ['00-想法与预研','99-历史归档']:inspect(p,verified=True)
- docs();skills();audit_all();print('基础结构通过；专业阶段按清单另审')
+elif a.action=='Check-Workspace':audit_level(a)
 else:raise SystemExit(2)
