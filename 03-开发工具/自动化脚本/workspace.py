@@ -134,6 +134,57 @@ def skills():
  check(len(found)>=8,'缺核心技能')
  for p in found:check('name: '+p.parent.name+'\n' in read(p) and 'description: ' in read(p) and p.parent.name in idx,p)
  print('技能',len(found))
+import csv
+columns='标识,修订,路径,来源,获取日期,SHA256,授权,适用范围,验证状态,证据'
+catalog='资源清单.csv'
+public=Path('05-公共资源')
+materials='03-元器件与资料'
+def audit_resources(folder,registry):
+ safe(folder)
+ table=folder/catalog
+ safe(table)
+ check(table.is_file(),f'缺清单 {table}')
+ seen={}
+ with table.open('r',encoding='utf-8-sig',newline='') as stream:
+  rows=csv.reader(stream,strict=True)
+  check(next(rows,None)==columns.split(','),f'表头异常 {table}')
+  for row in rows:
+   at=f'{table}:{rows.line_num}'
+   check(len(row)==10 and all(x.strip() for x in row[:9]),f'字段缺失 {at}')
+   ident,rev,rel,src,date,h,license_,scope,status,evidence=[x.strip() for x in row]
+   check(status in ['未验证','已验证','已停用'] and (status!='已验证' or evidence),f'验证状态或证据异常 {at}')
+   try:check(datetime.date.fromisoformat(date).isoformat()==date,at)
+   except ValueError:raise SystemExit(f'日期异常 {at}')
+   path=Path(rel)
+   check(not path.anchor and path.as_posix()==rel and '..' not in path.parts and ':' not in rel,f'路径越界 {at}')
+   file=folder/path
+   safe(file)
+   check(file.is_file() and file!=table and file.stat().st_nlink==1,f'缺文件或非独立快照 {file}')
+   h=h.lower()
+   with file.open('rb') as data:
+    sha=hashlib.sha256()
+    for block in iter(lambda:data.read(1024*1024),b''):sha.update(block)
+   check(sha.hexdigest()==h,f'文件内容与登记不符 {at}')
+   key=(ident.casefold(),rev.casefold())
+   check(h not in seen,f'同库重复 {at}')
+   check(registry.setdefault(key,h)==h,f'同版不同内容 {at}')
+   check(registry.setdefault(h,key)==key,f'同内容多标识 {at}')
+   seen[h]=file
+ for file in folder.rglob('*'):
+  if not file.is_file() or file==table or file.name=='.gitkeep':continue
+  if file.suffix.lower()=='.md' and folder!=public:continue
+  if file.name=='README.md':continue
+  if folder!=public and file.relative_to(folder).parts[0] not in ('数据手册','封装资料','参考电路'):continue
+  check(file in seen.values(),f'未登记资料 {file}')
+ return len(seen)
+def audit_all():
+ registry={}
+ count=audit_resources(public,registry)
+ for table in projects.rglob(catalog):
+  check(table.parent.name==materials,f'清单位置异常 {table}')
+ for folder in projects.rglob(materials):
+  if folder.is_dir():count+=audit_resources(folder,registry)
+ print('资源清单已核对，登记文件数',count)
 def stage(p,phase,create):
  if not phase:return
  check(p.parent==projects,'预研阶段不创建正式工程目录')
@@ -149,6 +200,10 @@ def stage(p,phase,create):
   if create:keep(path)
   check(path.is_dir(),path)
  notes={'架构':'设计决策','选型':'元器件选型','实测':'测试记录','复盘':'项目复盘'}
+ if phase=='选型':
+  table=p/materials/catalog
+  if create and not table.exists():put(table,columns)
+  audit_resources(table.parent,{})
  if phase in notes:
   n=notes[phase]
   path=p/folders[phase][0]/(n+'.md')
@@ -169,6 +224,7 @@ if a.action.startswith('New-') or a.action in ['Test-ProjectStructure','Initiali
   stage(p,a.phase,a.action=='Initialize-Stage')
  else:setup(n,a.approval,a.action=='New-HardwareProject')
 elif a.action in ['Sync-LcedaDocs','Get-LcedaEnvironment']:environment(a.action=='Sync-LcedaDocs')
+elif a.action=='Test-Resources':audit_all()
 elif a.action=='Test-Documentation':docs()
 elif a.action=='Test-SkillInventory':skills()
 elif a.action=='Check-Workspace':
@@ -181,5 +237,5 @@ elif a.action=='Check-Workspace':
  for base in [pre,projects]:
   for p in base.iterdir():
    if p.is_dir() and p.name not in ['00-想法与预研','99-历史归档']:inspect(p)
- docs();skills();print('基础结构通过；专业阶段按清单另审')
+ docs();skills();audit_all();print('基础结构通过；专业阶段按清单另审')
 else:raise SystemExit(2)

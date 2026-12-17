@@ -44,6 +44,41 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   sp.run(['python','-X','utf8',str(b/A/'workspace.py'),'Initialize-Stage','--name',ns[1],'--phase',phase],check=True)
  test('Initialize-Stage',*ns,'-Phase','选型')
  test('Test-ProjectStructure',*ns,'-Phase','选型')
+ import hashlib
+ mat=target/'03-元器件与资料'
+ table=mat/'资源清单.csv'
+ head=table.read_text(encoding='utf8')
+ data=mat/'数据手册/示例.pdf'
+ data.write_bytes(b'fixture')
+ def item(path='示例.pdf',content=b'fixture'):
+  h=hashlib.sha256(content).hexdigest()
+  return f'测试件,A,数据手册/{path},模拟来源,2026-12-17,{h},仅测试,样例,未验证,\n'
+ def verify(fail=False):
+  test('Test-ProjectStructure',*ns,'-Phase','选型',fail=fail)
+ verify(True)
+ table.write_text(head+item(),encoding='utf8')
+ verify()
+ data.write_bytes(b'replaced')
+ verify(True)
+ data.write_bytes(b'fixture')
+ twin=data.with_name('第二份.pdf')
+ twin.write_bytes(b'fixture')
+ table.write_text(head+item()+item(twin.name),encoding='utf8')
+ verify(True)
+ twin.unlink()
+ table.write_text(head+item(),encoding='utf8')
+ other=b/P/'直接立项'/mat.name
+ shutil.copytree(mat,other)
+ (b/'05-公共资源').mkdir()
+ (b/'05-公共资源'/table.name).write_text(head,encoding='utf8')
+ def cross(fail=False):
+  result=sp.run(['python','-X','utf8',str(b/A/'workspace.py'),'Test-Resources'],capture_output=True)
+  assert bool(result.returncode)==fail,result.stderr
+  if fail:assert '同版不同内容' in result.stderr.decode()
+ cross()
+ (other/'数据手册'/data.name).write_bytes(b'other')
+ (other/table.name).write_text(head+item(content=b'other'),encoding='utf8')
+ cross(True)
  test('Test-Documentation')
  (target/'故障注入.md').write_text('[失效](missing.md)',encoding='utf8')
  test('Test-Documentation',fail=True)
