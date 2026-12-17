@@ -1,0 +1,174 @@
+from pathlib import Path
+import sys,subprocess,shutil,json,re,hashlib,datetime,argparse,os
+from urllib.parse import unquote
+root=Path(__file__).resolve().parents[2]
+os.chdir(root)
+projects=Path('06-硬件项目')
+pre=projects/'00-想法与预研'
+index=Path('项目索引.md')
+tmpl=Path('04-项目模板')
+q=Path('01-需求与讨论')
+today=str(datetime.date.today())
+official=Path('02-官方与参考资料/嘉立创EDA专业版')
+def check(ok,msg):
+ if not ok:raise SystemExit(str(msg))
+def safe(p):
+ p=Path(p).absolute()
+ check(p.resolve()==p and p.is_relative_to(root),f'路径异常 {p}')
+def read(p):return p.read_text(encoding='utf-8-sig')
+def put(p,s):
+ safe(p);p.parent.mkdir(parents=True,exist_ok=True)
+ with p.open('x',encoding='utf8') as f:f.write(s.rstrip()+'\n')
+def change(p,old,s):
+ safe(p);check(read(p)==old,'文档已有变化，请核对')
+ tmp=p.with_suffix('.pending')
+ put(tmp,s);os.replace(tmp,p)
+def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def snapshot(p):
+ out={}
+ for f in p.rglob('*'):
+  safe(f)
+  if f.is_file():out[str(f.relative_to(p))]=digest(f)
+ return out
+def setup(name,approval,formal):
+ check(not formal or approval.strip(),'缺立项依据')
+ x,y=pre/name,projects/name
+ for f in [x,y,index,projects/'99-历史归档'/name]:safe(f)
+ check(not (projects/'99-历史归档'/name).exists(),'历史重名')
+ target=y if formal else x
+ check(not target.exists() and not y.exists(),'已有同名项目，禁止重复创建')
+ old=read(index)
+ tag='|'+name+'|'
+ matches=[l for l in old.splitlines() if l.casefold().startswith(tag.casefold())]
+ check(len(matches)==int(x.exists()),'索引与磁盘不符')
+ phase='正式' if formal else '预研'
+ src=tmpl/(phase+'项目模板')
+ files={Path('README.md'):'# '+name+'\n\n'+read(src/'README.md').split('\n',1)[1]}
+ if formal:
+  files[Path('AGENTS.md')]=read(src/'AGENTS.md')
+  files[Path('立项记录.md')]=f'# {name} · {today}\n\n批准依据　{approval}'
+ docs='原始需求 项目背景 产品最小定义 Q&A 立项评估'.split()
+ if formal:docs+=' 需求清单 需求变更记录 项目专属规则 规则例外记录'.split()
+ for n in docs+['项目状态']:
+  rel=Path(n+'.md') if n=='项目状态' else q/(n+'.md')
+  files[rel]=read(tmpl/'文档模板'/(n+'模板.md'))
+ entry=f'|{name}|[{phase}档案]({target.as_posix().replace(" ","%20")}/README.md)|{phase}|'
+ if x.exists():
+  check(x.is_dir() and (x/'README.md').is_file() and (x/'项目状态.md').is_file(),'预研档案异常')
+  check(not any((x/p).exists() for p in [Path('AGENTS.md'),Path('立项记录.md')]),'已有专属指令或立项记录，请人工合并')
+  before=snapshot(x);x.rename(y)
+  check(snapshot(y)==before,'迁移校验未通过，请检查目标')
+ else:target.mkdir()
+ for p,v in files.items():
+  if not (target/p).exists():put(target/p,v)
+ (target/q/'交流记录').mkdir(exist_ok=True,parents=True)
+ state=target/'项目状态.md'
+ text=read(state)
+ new=text.replace('## 当前阶段\n\n待记录',f'## 当前阶段\n\n{phase} · {today}',1)
+ if new==text:new=text+f'\n\n## 状态更新 {today}\n\n{phase}\n'
+ change(state,text,new)
+ if matches:
+  readme=target/'README.md'
+  text=read(readme)
+  change(readme,text,text+'\n\n已转正式项目，见[立项记录](立项记录.md)。')
+ change(index,old,old.replace(matches[0],entry) if matches else old.rstrip()+'\n'+entry)
+ print(target.resolve())
+def inspect(p):
+ safe(p)
+ req=['README.md','项目状态.md']+[q/(s+'.md') for s in '项目背景 产品最小定义 原始需求 Q&A 立项评估'.split()]
+ if p.parent==projects:req+=['AGENTS.md','立项记录.md',q/'需求清单.md',q/'项目专属规则.md',q/'规则例外记录.md']
+ for f in req:check((p/f).is_file(),p/f)
+ check((p/q/'交流记录').is_dir(),'缺交流目录')
+ check(any(l.startswith('|'+p.name+'|') and p.as_posix()+'/' in unquote(l) for l in read(index).splitlines()),'缺索引 '+p.name)
+def environment(sync):
+ exe=shutil.which('lceda-pro')
+ check(exe,'未定位客户端')
+ def call(*args):return subprocess.check_output([exe,*args],timeout=35).decode('utf8','replace').strip()
+ help=call('--help').splitlines()[0]
+ ver=re.search(r'\d+\.\d+\.\d+',help).group()
+ d=official/('V'+ver)
+ src=Path(exe).parent/'docs'
+ names=['cli-for-ai.md','easyeda-cli.md','easyeda-format.md']
+ hashes={n:digest(src/n) for n in names}
+ if sync and not d.exists():
+  safe(d);d.mkdir(parents=True)
+  for n in names:shutil.copyfile(src/n,d/n)
+  put(d/'来源与校验信息.md',f'# {help}\n\n{today} · {src}\n\nSHA256\n\n'+'\n'.join(f'- {n} {h}' for n,h in hashes.items()))
+ check(d.is_dir(),'发现新版本，请先同步并隔离验证')
+ for n,h in hashes.items():check((d/n).is_file() and digest(d/n)==h and h in read(d/'来源与校验信息.md'),'快照漂移，保留原件并比对 '+n)
+ check(help in read(d/'来源与校验信息.md'),'构建号变化，请隔离验证')
+ print(help,'SHA256 OK')
+ if sync:
+  idx=official/'官方文档索引.md'
+  if idx.exists() and d.name+'/' not in read(idx):
+   old=read(idx)
+   change(idx,old,old+f'\n- [{d.name} 待兼容性验证]({d.name}/来源与校验信息.md)')
+ if not sync:
+  call('session','list','--help')
+  result=json.loads(call('session','list'))
+  check(result.get('ok'),result)
+  print('活动会话',sum(x.get('status')=='alive' for x in result['value']))
+def docs():
+ count=0
+ for p in Path('.').rglob('*.md'):
+  if set(p.parts)&{'.git','临时文件','测试工程'} or p.is_relative_to(official) and p.parent.name.startswith('V'):continue
+  count+=1
+  for ref in re.findall(r'\]\(([^)\n]+)\)',re.sub(r'~~~.*?~~~|```.*?```','',read(p),flags=re.S)):
+   path=unquote(ref.split('#')[0])
+   if path and '://' not in path and not path.startswith('mailto:'):check((p.parent/path).exists(),f'{p} 失效 {ref}')
+ print('本地链接检查 Markdown',count)
+def skills():
+ idx=read(Path('03-开发工具/Skill管理与索引.md'))
+ found=list(Path('.agents/skills').glob('*/SKILL.md'))
+ check(len(found)>=8,'缺核心技能')
+ for p in found:check('name: '+p.parent.name+'\n' in read(p) and 'description: ' in read(p) and p.parent.name in idx,p)
+ print('技能',len(found))
+def stage(p,phase,create):
+ if not phase:return
+ check(p.parent==projects,'预研阶段不创建正式工程目录')
+ folders={
+ '架构':['02-方案与设计'],
+ '选型':['03-元器件与资料/'+s for s in ['BOM','数据手册','封装资料','参考电路']],
+ '原理图':['04-EDA工程/工程源文件','04-EDA工程/原理图导出','05-开发过程/CLI脚本','06-检查与测试/原理图检查'],
+ 'PCB':['04-EDA工程/PCB导出','04-EDA工程/3D预览','06-检查与测试/PCB检查','06-检查与测试/ERC与DRC'],
+ '交付':['07-生产与交付'],'实测':['06-检查与测试/实物测试'],'复盘':['08-总结与复盘'],'固件':['09-固件开发'],'结构':['10-结构设计']}
+ check(phase in folders,'阶段可选 '+str(list(folders)))
+ for sub in folders[phase]:
+  path=p/sub;safe(path)
+  if create:path.mkdir(parents=True,exist_ok=True)
+  check(path.is_dir(),path)
+ notes={'架构':'设计决策','选型':'元器件选型','实测':'测试记录','复盘':'项目复盘'}
+ if phase in notes:
+  n=notes[phase]
+  path=p/folders[phase][0]/(n+'.md')
+  if phase=='选型':path=path.parent.parent/path.name
+  if create and not path.exists():put(path,read(tmpl/'文档模板'/(n+'模板.md')))
+  check(path.is_file(),path)
+ print(phase,'目录通过，内容按阶段清单审查')
+parser=argparse.ArgumentParser()
+parser.add_argument('--phase',default='')
+parser.add_argument('action');parser.add_argument('--name',default='');parser.add_argument('--approval',default='')
+a=parser.parse_args()
+if a.action.startswith('New-') or a.action in ['Test-ProjectStructure','Initialize-Stage']:
+ n=a.name
+ check(re.fullmatch(r'[\w\u4e00-\u9fff][\w .\-+]{0,79}',n) and n==n.rstrip('. ') and not getattr(os.path,'isreserved',lambda x:Path(x).is_reserved())(n) and not n.startswith(('00-','99-')),'非法或保留项目名')
+ if a.action in ['Test-ProjectStructure','Initialize-Stage']:
+  p=projects/n if (projects/n).exists() else pre/n
+  inspect(p)
+  stage(p,a.phase,a.action=='Initialize-Stage')
+ else:setup(n,a.approval,a.action=='New-HardwareProject')
+elif a.action in ['Sync-LcedaDocs','Get-LcedaEnvironment']:environment(a.action=='Sync-LcedaDocs')
+elif a.action=='Test-Documentation':docs()
+elif a.action=='Test-SkillInventory':skills()
+elif a.action=='Check-Workspace':
+ for f in ['README.md','AGENTS.md','Architecture.md','项目索引.md','更新记录.md','01-管理与规范/规则与文档索引.md']:
+  check(Path(f).is_file(),f)
+ for i in range(1,8):check(len(list(root.glob(f'0{i}-*/README.md')))==1,i)
+ idx=read(Path('01-管理与规范/规则与文档索引.md'))
+ for f in Path('01-管理与规范').glob('*.md'):
+  if f.stem not in ['规则与文档索引','README','工作空间建设方案']:check(f.name in idx,f)
+ for base in [pre,projects]:
+  for p in base.iterdir():
+   if p.is_dir() and p.name not in ['00-想法与预研','99-历史归档']:inspect(p)
+ docs();skills();print('基础结构通过；专业阶段按清单另审')
+else:raise SystemExit(2)
