@@ -40,12 +40,12 @@ def identity_map():
  used=set()
  names=set()
  text=read(index)
- check('|项目|位置|状态|永久编号|历史名称|硬件版本|' in text,'项目索引结构异常')
+ check('|项目|位置|状态|永久编号|历史名称|硬件版本|产品系列|来源项目编号|' in text,'项目索引结构异常')
  for line in text.splitlines():
   if not line.startswith('|') or line.startswith(('|项目|位置|','|---')):continue
   fields=line.strip('|').split('|')
-  check(len(fields)==6,'项目索引列异常 '+line)
-  name,link,status,uid,aliases,version=fields
+  check(len(fields)==8,'项目索引列异常 '+line)
+  name,link,status,uid,aliases,version,series,origin=fields
   check(re.fullmatch(r'HW-[0-9]{4,}',uid) and uid not in used,'编号重复或无效 '+uid)
   used.add(uid)
   for key in [name]+([] if aliases=='—' else aliases.split('、')):
@@ -61,6 +61,15 @@ def identity_map():
   check(file.is_file() and re.findall(r'^永久编号：(.*)$',read(file),re.M)==[uid],'编号与项目 README 不符 '+name)
   entries[parent]=fields
  check(used=={f'HW-{i:04d}' for i in range(1,len(used)+1)},'编号断档，请先根据历史恢复索引')
+ from graphlib import TopologicalSorter,CycleError
+ graph=TopologicalSorter()
+ for _,_,_,uid,_,_,series,origin in entries.values():
+  check(series.strip() and origin.strip(),'系列或来源未填，无值请用 — '+uid)
+  parents=[] if origin=='—' else origin.split('、')
+  check(len(set(parents))==len(parents) and set(parents)<=used,'来源项目缺失或重复 '+uid)
+  graph.add(uid,*parents)
+ try:graph.prepare()
+ except CycleError as exc:raise SystemExit('来源关系成环 '+str(exc.args[1]))
  for base in (pre,projects,archive):
   if not base.exists():continue
   for folder in base.iterdir():
@@ -85,10 +94,10 @@ def build_project(name,approval,formal):
  old=read(index)
  entries,names=identity_map()
  if x in entries:
-  _,_,_,uid,aliases,version=entries[x]
+  _,_,_,uid,aliases,version,series,origin=entries[x]
  else:
   check(name.casefold() not in names,'当前名或历史名称已登记，请先核对项目')
-  uid,aliases,version=f'HW-{len(entries)+1:04d}','—','—'
+  uid,aliases,version,series,origin=f'HW-{len(entries)+1:04d}','—','—','—','—'
  tag='|'+name+'|'
 
  matches=[l for l in old.splitlines() if l.casefold().startswith(tag.casefold())]
@@ -104,7 +113,7 @@ def build_project(name,approval,formal):
  for n in docs+['项目状态']:
   rel=Path(n+'.md') if n=='项目状态' else q/(n+'.md')
   files[rel]=read(tmpl/'文档模板'/(n+'模板.md'))
- entry=f'|{name}|[{phase}档案]({target.as_posix().replace(" ","%20")}/README.md)|{phase}|{uid}|{aliases}|{version}|'
+ entry=f'|{name}|[{phase}档案]({target.as_posix().replace(" ","%20")}/README.md)|{phase}|{uid}|{aliases}|{version}|{series}|{origin}|'
  if x.exists():
   check(x.is_dir() and (x/'README.md').is_file() and (x/'项目状态.md').is_file(),'预研档案异常')
   check(not any((x/p).exists() for p in [Path('AGENTS.md'),Path('立项记录.md')]),'已有专属指令或立项记录，请人工合并')

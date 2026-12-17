@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  b=Path(tmp)
  for n in [M,A]:shutil.copytree(n,b/n)
  (b/'Architecture.md').write_text('# 模拟地图',encoding='utf8')
- (b/'项目索引.md').write_text('# 隔离索引\n\n|项目|位置|状态|永久编号|历史名称|硬件版本|\n|---|---|---|---|---|---|\n',encoding='utf8')
+ (b/'项目索引.md').write_text('# 隔离索引\n\n|项目|位置|状态|永久编号|历史名称|硬件版本|产品系列|来源项目编号|\n|---|---|---|---|---|---|---|---|\n',encoding='utf8')
  (b/P/'00-想法与预研').mkdir(parents=True)
  def test(cmd,*args,fail=False):
   f=next((b/A).rglob(cmd+'.ps1'))
@@ -32,7 +32,10 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  test('New-ResearchProject',*ns,fail=True)
  test('New-HardwareProject',*ns,'-Approval',' ',fail=True)
  assert not target.exists()
+ idx=b/'项目索引.md'
+ idx.write_text(idx.read_text(encoding='utf8').replace('|HW-0001|—|—|—|—|','|HW-0001|—|—|样机系列|—|'),encoding='utf8')
  test('New-HardwareProject',*ns,'-Approval','模拟确认')
+ assert '|HW-0001|—|—|样机系列|—|' in idx.read_text(encoding='utf8')
  assert uid(target)=='HW-0001'
  assert 'QA-001' in (target/qa).read_text(encoding='utf8')
  state=(target/'项目状态.md').read_text(encoding='utf8')
@@ -84,7 +87,15 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  (other/table.name).write_text(head+item(content=b'other'),encoding='utf8')
  cross(True)
  idx=b/'项目索引.md'
- first=idx.read_text(encoding='utf8')
+ first=idx.read_text(encoding='utf8').replace('|HW-0002|—|—|—|—|','|HW-0002|—|—|样机系列|HW-0001|')
+ assert '|样机系列|HW-0001|' in first
+ for bad in ['HW-9999','HW-0002','HW-0001、HW-0001']:
+  idx.write_text(first.replace('|样机系列|HW-0001|','|样机系列|'+bad+'|'),encoding='utf8')
+  test('Test-ProjectStructure',*ns,fail=True)
+ idx.write_text(first.replace('|样机系列|—|','|样机系列|HW-0002|'),encoding='utf8')
+ test('Test-ProjectStructure',*ns,fail=True)
+ idx.write_text(first,encoding='utf8')
+ test('Test-ProjectStructure',*ns)
  assert uid(other.parent)=='HW-0002'
  idx.write_text(first.replace('HW-0002','HW-0001'),encoding='utf8')
  test('Test-ProjectStructure',*ns,fail=True)
