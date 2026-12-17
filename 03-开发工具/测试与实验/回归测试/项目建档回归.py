@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  b=Path(tmp)
  for n in [M,A]:shutil.copytree(n,b/n)
  (b/'Architecture.md').write_text('# 模拟地图',encoding='utf8')
- (b/'项目索引.md').write_text('# 隔离索引',encoding='utf8')
+ (b/'项目索引.md').write_text('# 隔离索引\n\n|项目|位置|状态|永久编号|历史名称|硬件版本|\n|---|---|---|---|---|---|\n',encoding='utf8')
  (b/P/'00-想法与预研').mkdir(parents=True)
  def test(cmd,*args,fail=False):
   f=next((b/A).rglob(cmd+'.ps1'))
@@ -23,6 +23,9 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  test('New-ResearchProject',*ns)
  target=b/P/ns[1]
  old=b/P/'00-想法与预研'/ns[1]
+ def uid(folder):
+  return (folder/'README.md').read_text(encoding='utf8').split('永久编号：')[1].splitlines()[0]
+ assert uid(old)=='HW-0001'
  qa='01-需求与讨论/Q&A.md'
  with (old/qa).open('a',encoding='utf8') as f:f.write('QA-001 样例')
  test('Test-ProjectStructure',*ns)
@@ -30,6 +33,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  test('New-HardwareProject',*ns,'-Approval',' ',fail=True)
  assert not target.exists()
  test('New-HardwareProject',*ns,'-Approval','模拟确认')
+ assert uid(target)=='HW-0001'
  assert 'QA-001' in (target/qa).read_text(encoding='utf8')
  state=(target/'项目状态.md').read_text(encoding='utf8')
  assert state.split('## 当前阶段')[1].strip().startswith('正式'),state
@@ -79,6 +83,20 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  (other/'数据手册'/data.name).write_bytes(b'other')
  (other/table.name).write_text(head+item(content=b'other'),encoding='utf8')
  cross(True)
+ idx=b/'项目索引.md'
+ first=idx.read_text(encoding='utf8')
+ assert uid(other.parent)=='HW-0002'
+ idx.write_text(first.replace('HW-0002','HW-0001'),encoding='utf8')
+ test('Test-ProjectStructure',*ns,fail=True)
+ dest=b/P/'99-历史归档'/'归档样机'
+ dest.parent.mkdir()
+ other.parent.rename(dest)
+ revision=first.replace('|直接立项|','|归档样机|').replace('/直接立项/', '/99-历史归档/归档样机/').replace('|正式|HW-0002|—|','|归档|HW-0002|直接立项|')
+ idx.write_text(revision,encoding='utf8')
+ assert uid(dest)=='HW-0002'
+ test('New-ResearchProject','-Name','直接立项',fail=True)
+ test('New-ResearchProject','-Name','下一台')
+ assert uid(b/P/'00-想法与预研'/'下一台')=='HW-0003'
  test('Test-Documentation')
  (target/'故障注入.md').write_text('[失效](missing.md)',encoding='utf8')
  test('Test-Documentation',fail=True)

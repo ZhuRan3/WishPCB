@@ -34,7 +34,48 @@ def keep(folder):
  safe(folder)
  folder.mkdir(exist_ok=True,parents=True)
  if not any(folder.iterdir()):put(folder/'.gitkeep','')
+archive=projects/'99-历史归档'
+def identity_map():
+ entries={}
+ used=set()
+ names=set()
+ text=read(index)
+ check('|项目|位置|状态|永久编号|历史名称|硬件版本|' in text,'项目索引结构异常')
+ for line in text.splitlines():
+  if not line.startswith('|') or line.startswith(('|项目|位置|','|---')):continue
+  fields=line.strip('|').split('|')
+  check(len(fields)==6,'项目索引列异常 '+line)
+  name,link,status,uid,aliases,version=fields
+  check(re.fullmatch(r'HW-[0-9]{4,}',uid) and uid not in used,'编号重复或无效 '+uid)
+  used.add(uid)
+  for key in [name]+([] if aliases=='—' else aliases.split('、')):
+   key=key.strip().casefold()
+   check(key and key not in names,'名称或曾用名冲突 '+key)
+   names.add(key)
+  match=re.fullmatch(r'\[[^]]+\]\(([^)]+)\)',link)
+  check(match,'项目链接格式错误 '+link)
+  file=Path(unquote(match[1]))
+  parent=file.parent
+  check(parent.parent in (pre,projects,archive) and parent.name==name and file.name=='README.md','项目路径与名称不一致 '+link)
+  safe(file)
+  check(file.is_file() and re.findall(r'^永久编号：(.*)$',read(file),re.M)==[uid],'编号与项目 README 不符 '+name)
+  entries[parent]=fields
+ check(used=={f'HW-{i:04d}' for i in range(1,len(used)+1)},'编号断档，请先根据历史恢复索引')
+ for base in (pre,projects,archive):
+  if not base.exists():continue
+  for folder in base.iterdir():
+   if folder.is_dir() and folder not in (pre,archive):
+    check(folder in entries,'未登记目录 '+str(folder))
+ return entries,names
 def setup(name,approval,formal):
+ lock=index.with_suffix('.lock')
+ try:lock.touch(exist_ok=False)
+ except FileExistsError:raise SystemExit('建档锁已存在，请核对任务是否中断')
+ try:
+  build_project(name,approval,formal)
+  identity_map()
+ finally:lock.unlink()
+def build_project(name,approval,formal):
  check(not formal or approval.strip(),'缺立项依据')
  x,y=pre/name,projects/name
  for f in [x,y,index,projects/'99-历史归档'/name]:safe(f)
@@ -42,12 +83,19 @@ def setup(name,approval,formal):
  target=y if formal else x
  check(not target.exists() and not y.exists(),'已有同名项目，禁止重复创建')
  old=read(index)
+ entries,names=identity_map()
+ if x in entries:
+  _,_,_,uid,aliases,version=entries[x]
+ else:
+  check(name.casefold() not in names,'当前名或历史名称已登记，请先核对项目')
+  uid,aliases,version=f'HW-{len(entries)+1:04d}','—','—'
  tag='|'+name+'|'
+
  matches=[l for l in old.splitlines() if l.casefold().startswith(tag.casefold())]
  check(len(matches)==int(x.exists()),'索引与磁盘不符')
  phase='正式' if formal else '预研'
  src=tmpl/(phase+'项目模板')
- files={Path('README.md'):'# '+name+'\n\n'+read(src/'README.md').split('\n',1)[1]}
+ files={Path('README.md'):'# '+name+'\n\n永久编号：'+uid+'\n\n'+read(src/'README.md').split('\n',1)[1]}
  if formal:
   files[Path('AGENTS.md')]=read(src/'AGENTS.md')
   files[Path('立项记录.md')]=f'# {name} · {today}\n\n批准依据　{approval}'
@@ -56,7 +104,7 @@ def setup(name,approval,formal):
  for n in docs+['项目状态']:
   rel=Path(n+'.md') if n=='项目状态' else q/(n+'.md')
   files[rel]=read(tmpl/'文档模板'/(n+'模板.md'))
- entry=f'|{name}|[{phase}档案]({target.as_posix().replace(" ","%20")}/README.md)|{phase}|'
+ entry=f'|{name}|[{phase}档案]({target.as_posix().replace(" ","%20")}/README.md)|{phase}|{uid}|{aliases}|{version}|'
  if x.exists():
   check(x.is_dir() and (x/'README.md').is_file() and (x/'项目状态.md').is_file(),'预研档案异常')
   check(not any((x/p).exists() for p in [Path('AGENTS.md'),Path('立项记录.md')]),'已有专属指令或立项记录，请人工合并')
@@ -84,8 +132,9 @@ def setup(name,approval,formal):
   change(readme,text,text+'\n\n已转正式项目，见[立项记录](立项记录.md)。')
  change(index,old,old.replace(matches[0],entry) if matches else old.rstrip()+'\n'+entry)
  print(target.resolve())
-def inspect(p):
+def inspect(p,verified=False):
  safe(p)
+ if not verified:check(p in identity_map()[0], "未登记项目")
  req=['README.md','项目状态.md']+[q/(s+'.md') for s in '项目背景 产品最小定义 原始需求 Q&A 立项评估'.split()]
  if p.parent==projects:req+=['AGENTS.md','立项记录.md',q/'需求变更记录.md',q/'需求清单.md',q/'项目专属规则.md',q/'规则例外记录.md']
  for f in req:check((p/f).is_file(),p/f)
@@ -234,8 +283,9 @@ elif a.action=='Check-Workspace':
  idx=read(Path('01-管理与规范/规则与文档索引.md'))
  for f in Path('01-管理与规范').glob('*.md'):
   if f.stem not in ['规则与文档索引','README','工作空间建设方案']:check(f.name in idx,f)
+ identity_map()
  for base in [pre,projects]:
   for p in base.iterdir():
-   if p.is_dir() and p.name not in ['00-想法与预研','99-历史归档']:inspect(p)
+   if p.is_dir() and p.name not in ['00-想法与预研','99-历史归档']:inspect(p,verified=True)
  docs();skills();audit_all();print('基础结构通过；专业阶段按清单另审')
 else:raise SystemExit(2)
