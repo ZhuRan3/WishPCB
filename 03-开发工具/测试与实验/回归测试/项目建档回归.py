@@ -51,6 +51,28 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   sp.run(['python','-X','utf8',str(b/A/'workspace.py'),'Initialize-Stage','--name',ns[1],'--phase',phase],check=True)
  test('Initialize-Stage',*ns,'-Phase','选型')
  test('Test-ProjectStructure',*ns,'-Phase','选型')
+ src=target/'04-EDA工程/工程源文件/模拟.eprj3'
+ revdir=target/'05-开发过程/工程快照'
+ def revision(base,trigger='阶段',fail=False):
+  test('New-Revision',*ns,'-Base',base,'-Trigger',trigger,'-Reason','样例','-Eda','模拟','-Saved',fail=fail)
+ revision('初始',fail=True)
+ src.mkdir()
+ part=src/'源'
+ part.write_text('A')
+ revision('初始')
+ revision('Rev001','指定')
+ assert not (revdir/'Rev002').exists()
+ part.write_text('B')
+ revision('Rev001','风险')
+ part.write_text('C')
+ revision('Rev001')
+ log=(revdir.parent/'工程修订记录.md').read_text(encoding='utf8')
+ assert '|Rev001|复用|' in log and '|Rev003|新建|' in log and '|阶段|Rev001|' in log.splitlines()[-1]
+ frozen=revdir/'Rev002/工程源文件/模拟.eprj3/源'
+ assert frozen.read_text()=='B'
+ frozen.write_text('X')
+ revision('Rev003',fail=True)
+ assert not (revdir/'Rev004').exists()
  import hashlib
  mat=target/'03-元器件与资料'
  table=mat/'资源清单.csv'

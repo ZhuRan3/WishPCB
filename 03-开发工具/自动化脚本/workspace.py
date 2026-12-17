@@ -269,7 +269,85 @@ def stage(p,phase,create):
   if create and not path.exists():put(path,read(tmpl/'文档模板'/(n+'模板.md')))
   check(path.is_file(),path)
  print(phase,'目录通过，内容按阶段清单审查')
+def source_manifest(folder):
+ safe(folder)
+ check(folder.is_dir(),'缺少工程源文件目录')
+ rows=[]
+ for item in sorted(folder.rglob('*')):
+  safe(item)
+  check(not item.is_symlink(),'不允许链接源文件')
+  if item.is_file() and item.name!='.gitkeep':
+   rows.append(digest(item)+'  工程源文件/'+item.relative_to(folder).as_posix())
+ check(rows,'工程为空，不能建立修订')
+ return '\n'.join(rows)+'\n'
+
+def revise(p,a):
+ check(p.parent==projects,'仅正式项目可创建工程修订')
+ inspect(p)
+ uid=identity_map()[0][p][3]
+ source=p/'04-EDA工程/工程源文件'
+ work=p/'05-开发过程'
+ store=work/'工程快照'
+ log=work/'工程修订记录.md'
+ safe(store);safe(log)
+ check(a.trigger in ['阶段','风险','指定'] and a.saved,'先核实工程已保存、停止写入及触发类型')
+ fields=[a.reason,a.eda,a.base,a.evidence,a.decision,a.issues]
+ check(all(x.strip() and not any(c in x for c in '|\r\n') for x in fields),'缺信息或含非法分隔符')
+ current=source_manifest(source)
+ check(any(f.suffix.lower() in ('.eprj3','.eprj2','.eprj') for f in source.rglob('*')),'未发现 EDA 工程')
+ store.mkdir(parents=True,exist_ok=True)
+ lock=work/'工程修订.lock'
+ try:lock.touch(exist_ok=False)
+ except FileExistsError:raise SystemExit('发现修订锁，请先检查并发或中断')
+ try:
+  old=read(log) if log.exists() else read(tmpl/'文档模板/工程修订记录模板.md')
+  history={}
+  for line in old.splitlines():
+   if line.startswith('|Rev'):
+    cells=line.split('|')
+    check(len(cells)==14 and cells[3]==uid,'修订记录格式或编号异常')
+    rev,event,key=cells[1],cells[2],cells[12]
+    if event=='新建':
+     check(rev==f'Rev{len(history)+1:03d}','编号断档或重号')
+     history[rev]=key
+    else:check(event=='复用' and history.get(rev)==key,'复用记录不匹配')
+  found={f.name for f in store.iterdir() if f.name!='.gitkeep'}
+  check(found==set(history),'修订记录和快照目录不一致，请恢复原件后核查')
+  check((not history and a.base=='初始') or a.base in history,'请指定已有来源 Rev，首次填初始')
+  match=None
+  for rev,key in history.items():
+   folder=store/rev
+   hashes=folder/'文件校验清单.sha256'
+   safe(hashes);safe(folder/"修订说明.md")
+   check(digest(hashes)==key,'清单异常 '+rev)
+   manifest=source_manifest(folder/'工程源文件')
+   check(read(hashes)==manifest+digest(folder/'修订说明.md')+'  修订说明.md\n','历史快照校验失败 '+rev)
+   if manifest==current:match=rev
+  stamp=datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+  rev=match or f'Rev{len(history)+1:03d}'
+  event='复用' if match else '新建'
+  if not match:
+   folder=store/(rev+'.pending')
+   shutil.copytree(source,folder/'工程源文件')
+   check(source_manifest(folder/'工程源文件')==current,'复制后校验失败')
+   note=folder/'修订说明.md'
+   put(note,f'# {uid} · {rev}\n\n{stamp} · {a.trigger} · 来源 {a.base} · EDA {a.eda}\n\n变化与原因　{a.reason}\n\n决策　{a.decision}\n\n验证　{a.evidence}\n\n未决　{a.issues}')
+   hashes=folder/'文件校验清单.sha256'
+   put(hashes,current+digest(note)+'  修订说明.md')
+   key=digest(hashes)
+  else:key=history[rev]
+  check(source_manifest(source)==current,'工作源在建档期间发生变化')
+  if not match:folder.rename(store/rev)
+  row='|'+'|'.join([rev,event,uid,stamp,a.trigger,a.base,a.reason,a.decision,a.eda,a.evidence,a.issues,key])+'|'
+  content=old.rstrip()+'\n'+row
+  if log.exists():change(log,old,content)
+  else:put(log,content)
+  print(uid,event,rev)
+ finally:lock.unlink()
 parser=argparse.ArgumentParser()
+for arg in ('trigger','reason','base','eda','decision','evidence','issues'):
+ parser.add_argument('--'+arg,default='')
+parser.add_argument('--saved',action='store_true')
 parser.add_argument('--phase',default='')
 parser.add_argument('action');parser.add_argument('--name',default='');parser.add_argument('--approval',default='')
 a=parser.parse_args()
@@ -280,6 +358,7 @@ if a.action.startswith('New-') or a.action in ['Test-ProjectStructure','Initiali
   p=projects/n if (projects/n).exists() else pre/n
   inspect(p)
   stage(p,a.phase,a.action=='Initialize-Stage')
+ elif a.action=="New-Revision":revise(projects/n,a)
  else:setup(n,a.approval,a.action=='New-HardwareProject')
 elif a.action in ['Sync-LcedaDocs','Get-LcedaEnvironment']:environment(a.action=='Sync-LcedaDocs')
 elif a.action=='Test-Resources':audit_all()
