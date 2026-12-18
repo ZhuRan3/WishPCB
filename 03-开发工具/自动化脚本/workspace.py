@@ -321,7 +321,11 @@ def stage(p,phase,create):
   budget=budget_path(p)
   check(not budget.exists() or budget.is_file(),budget)
   if create and not overview.exists():
-   body=read(tmpl/'文档模板/系统架构模板.md').replace('设计决策入口见同目录 设计决策.md。','[设计决策](设计决策.md)')
+   body=read(tmpl/'文档模板/系统架构模板.md')
+   links=['[设计决策](设计决策.md)']
+   for item in (p/'01-需求与讨论/产品最小定义.md',p/'项目状态.md'):
+    if item.is_file():links.append(f'[{item.stem}](../{item.relative_to(p).as_posix()})')
+   body=body.replace('设计决策入口见同目录 设计决策.md。',' · '.join(links))
    if budget.is_file():
     body+='\n已有资料：[功耗预算]('+budget.relative_to(base).as_posix()+')，核对适用版本后采用。\n'
    put(overview,body)
