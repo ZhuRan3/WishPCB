@@ -57,6 +57,8 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  text=(old/review).read_text(encoding='utf8')
  assert all(text.count(f'|{i:02} ')==1 for i in range(1,13))
  text=text.replace('|待确认|||','|暂时跳过|QA-001|样机后重访|',1)
+ assert all(x in text for x in ('B01-003','本次评估结论','用户决定','可继续工作与阻断范围'))
+ text+='\n模拟评估：有条件立项。待核结构接口，布局定稿仍阻断。用户决定待确认。\n'
  (old/review).write_text(text,encoding='utf8')
  qa='01-需求与讨论/Q&A.md'
  with (old/qa).open('a',encoding='utf8') as f:f.write('QA-001 样例')
