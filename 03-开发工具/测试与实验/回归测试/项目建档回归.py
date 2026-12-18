@@ -236,6 +236,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  for note,field in [('设计决策','最终取舍'),('元器件选型','改选条件')]:
   content=next(target.rglob(note+'.md')).read_text(encoding='utf8')
   assert 'AGENT-006.2' in content and field in content
+  assert all(x in content for x in ('B03-001','G3','G4','预选','REQ'))
   if note=='设计决策':
    assert all(x in content for x in ('方案认可','执行授权','委派授权','失效条件'))
  # 日常建档不复制审计报告。模拟同一阶段报告的双向追溯与缺失证据。
