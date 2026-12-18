@@ -109,6 +109,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert not any(line.startswith('## REQ-') and line[7:8].isdigit() for line in req.splitlines())
   changes=(folder/'01-需求与讨论/需求变更记录.md').read_text(encoding='utf8')
   assert 'B02-005' in changes and '受影响的 REQ' in changes
+  assert all(x in changes for x in ('B02-007','C0','C1','C2','C3','C4','I01–I12','授权范围','适用性','复验判据','审计与关闭','初始基线追溯'))
  check_requirements(target)
  assert (target/review).read_text(encoding='utf8')==text
  assert '转打样前恢复制造审查' in frozen.decode('utf8')
