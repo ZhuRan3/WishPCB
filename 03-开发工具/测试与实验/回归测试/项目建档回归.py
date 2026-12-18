@@ -94,8 +94,15 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  assert uid(target)=='HW-0001'
  assert '模拟原话一' in (target/first.relative_to(old)).read_text(encoding='utf8')
  assert all('保留预研数据' in (target/f).read_text(encoding='utf8') for f in extras)
- req=(target/'01-需求与讨论/需求清单.md').read_text(encoding='utf8')
- assert all(x in req for x in ('用户原话','标准化需求','U01–U08','Agent 推断','核实依据','验收条件'))
+ def check_requirements(folder):
+  req=(folder/'01-需求与讨论/需求清单.md').read_text(encoding='utf8')
+  assert all(x in req for x in ('用户原话','标准化需求','U01–U08','Agent 推断','核实依据','验收条件'))
+  for field in ('需求类别','需求优先级','信息确认状态'):
+   assert req.count('- '+field+'（')==1,field
+  priority=next(line for line in req.splitlines() if line.startswith('- 需求优先级'))
+  assert all(code+' ' in priority for code in ('P0','P1','P2','P3','P4','PX'))
+  assert '已确认、暂定、待确认、不适用' in req
+ check_requirements(target)
  assert (target/review).read_text(encoding='utf8')==text
  assert '转打样前恢复制造审查' in frozen.decode('utf8')
  with (target/review).open('a',encoding='utf8') as f:f.write('\n模拟决定 P04：恢复制造审查，待验证。')
@@ -118,6 +125,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  test('New-ResearchProject','-Name','../错误',fail=True)
  test('New-HardwareProject','-Name','直接立项','-Approval','模拟授权')
  check_definition(b/P/'直接立项')
+ check_requirements(b/P/'直接立项')
  direct=(b/P/'直接立项/立项记录.md').read_text(encoding='utf8')
  assert '尚未形成完整基线' in direct and 'HW-0002' in direct and direct.count('## ')==15
  assert (target/'立项记录.md').read_bytes()==frozen
