@@ -48,7 +48,9 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  assert 'QA-001' in (target/qa).read_text(encoding='utf8')
  state=(target/'项目状态.md').read_text(encoding='utf8')
  assert all(x in state for x in ('当前有效授权','逐人核对','写入范围','重读结果'))
- assert 'AGENT-006.5' in (target/'AGENTS.md').read_text(encoding='utf8')
+ instructions=(target/'AGENTS.md').read_text(encoding='utf8')
+ assert all(x in instructions for x in ('AGENT-006.5','AGENT-006.6','七项理解核验'))
+ assert all(x in state for x in ('AGENT-006.6','新增、变化、冲突','关键约束对行动的影响'))
  assert state.split('## 当前阶段')[1].strip().startswith('正式'),state
  assert '预研' in state
  assert (target/qa).parent.joinpath('交流记录/.gitkeep').is_file()
