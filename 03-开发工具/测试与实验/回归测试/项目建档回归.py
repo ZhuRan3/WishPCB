@@ -150,6 +150,8 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  assert {x.name for x in direct_base.iterdir()}=={'系统架构.md','设计决策.md'}
  def check_overview(path):
   text=path.read_text(encoding='utf8')
+  section=text.split('## 06 功能模块')[1].split('## 07')[0]
+  assert all(x in section for x in ('B03-005','合并同类项','不按模块建目录','MOD','REQ'))
   names='架构身份 产品定位 架构设计目标 系统总体方案 系统框图 功能模块 工作模式 电源架构 信号与数据流 接口架构 硬件资源 关键器件 关键预算 硬件与固件协作 结构与制造约束 风险与可行性 架构决策与演进 专项资料导航'.split()
   assert [line for line in text.splitlines() if line.startswith('## ')]==[f'## {i:02} {name}' for i,name in enumerate(names,1)]
   for rel in ('设计决策.md','../项目状态.md','../01-需求与讨论/产品最小定义.md'):
