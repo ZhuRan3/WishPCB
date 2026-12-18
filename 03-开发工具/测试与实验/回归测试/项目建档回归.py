@@ -47,6 +47,8 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  assert (target/review).read_text(encoding='utf8')==text
  assert 'QA-001' in (target/qa).read_text(encoding='utf8')
  state=(target/'项目状态.md').read_text(encoding='utf8')
+ assert all(x in state for x in ('当前有效授权','逐人核对','写入范围','重读结果'))
+ assert 'AGENT-006.5' in (target/'AGENTS.md').read_text(encoding='utf8')
  assert state.split('## 当前阶段')[1].strip().startswith('正式'),state
  assert '预研' in state
  assert (target/qa).parent.joinpath('交流记录/.gitkeep').is_file()
@@ -150,6 +152,8 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  for note,field in [('设计决策','最终取舍'),('元器件选型','改选条件')]:
   content=next(target.rglob(note+'.md')).read_text(encoding='utf8')
   assert 'AGENT-006.2' in content and field in content
+  if note=='设计决策':
+   assert all(x in content for x in ('方案认可','执行授权','委派授权','失效条件'))
  test('Test-Documentation')
  (target/'故障注入.md').write_text('[失效](missing.md)',encoding='utf8')
  test('Test-Documentation',fail=True)
