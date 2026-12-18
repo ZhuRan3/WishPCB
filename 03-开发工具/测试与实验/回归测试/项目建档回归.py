@@ -165,6 +165,18 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert 'AGENT-006.2' in content and field in content
   if note=='设计决策':
    assert all(x in content for x in ('方案认可','执行授权','委派授权','失效条件'))
+ # 日常建档不复制审计报告。模拟同一阶段报告的双向追溯与缺失证据。
+ assert not list(target.rglob('*审计报告*.md'))
+ template=(b/M/'文档模板/审计报告模板.md').read_text(encoding='utf8')
+ headings=[s for s in template.splitlines() if s.startswith('## ')]
+ assert [s.split()[1] for s in headings]==[f'{n:02}' for n in range(1,11)]
+ report=target/'06-检查与测试/2026-12-18-HW-0001-G5-阶段审计报告.md'
+ with (target/'项目状态.md').open('a',encoding='utf8') as f:
+  f.write('\n[阶段报告](06-检查与测试/'+report.name+')\n')
+ test('Test-Documentation',fail=True)
+ report.write_text(template+'\n[依据](../01-需求与讨论/无此记录.md)\n',encoding='utf8')
+ test('Test-Documentation',fail=True)
+ report.write_text(template+'\n[依据](../'+qa+')\n[状态](../项目状态.md)\n',encoding='utf8')
  test('Test-Documentation')
  (target/'故障注入.md').write_text('[失效](missing.md)',encoding='utf8')
  test('Test-Documentation',fail=True)
