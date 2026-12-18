@@ -26,6 +26,11 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  def uid(folder):
   return (folder/'README.md').read_text(encoding='utf8').split('永久编号：')[1].splitlines()[0]
  assert uid(old)=='HW-0001'
+ review='01-需求与讨论/立项评估.md'
+ text=(old/review).read_text(encoding='utf8')
+ assert all(text.count(f'|{i:02} ')==1 for i in range(1,13))
+ text=text.replace('|待确认|||','|暂时跳过|QA-001|样机后重访|',1)
+ (old/review).write_text(text,encoding='utf8')
  qa='01-需求与讨论/Q&A.md'
  with (old/qa).open('a',encoding='utf8') as f:f.write('QA-001 样例')
  test('Test-ProjectStructure',*ns)
@@ -37,6 +42,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  test('New-HardwareProject',*ns,'-Approval','模拟确认')
  assert '|HW-0001|—|—|样机系列|—|' in idx.read_text(encoding='utf8')
  assert uid(target)=='HW-0001'
+ assert (target/review).read_text(encoding='utf8')==text
  assert 'QA-001' in (target/qa).read_text(encoding='utf8')
  state=(target/'项目状态.md').read_text(encoding='utf8')
  assert state.split('## 当前阶段')[1].strip().startswith('正式'),state
