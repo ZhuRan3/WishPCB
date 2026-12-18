@@ -102,6 +102,9 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   priority=next(line for line in req.splitlines() if line.startswith('- 需求优先级'))
   assert all(code+' ' in priority for code in ('P0','P1','P2','P3','P4','PX'))
   assert '已确认、暂定、待确认、不适用' in req
+  fields='验收对象 验收目标 验收条件 验收指标 验证方法 验收阶段 验收证据 验收结论'.split()
+  assert all(req.count(f'- {i:02} {field}')==1 for i,field in enumerate(fields,1))
+  assert '未定义、已定义、待验证、验证中、通过、未通过' in req
   assert all(x in req for x in ('B02-005','父需求','新旧 REQ','废弃不复用'))
   assert not any(line.startswith('## REQ-') and line[7:8].isdigit() for line in req.splitlines())
   changes=(folder/'01-需求与讨论/需求变更记录.md').read_text(encoding='utf8')
@@ -136,6 +139,9 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  test('Test-ProjectStructure',*ns,'-Phase','选型',fail=True)
  for phase in '架构 选型 原理图 PCB 交付 实测 复盘 固件 结构'.split():
   sp.run(['python','-X','utf8',str(b/A/'workspace.py'),'Initialize-Stage','--name',ns[1],'--phase',phase],check=True)
+ for record in (target/extras[-1],next(target.rglob('测试记录.md'))):
+  body=record.read_text(encoding='utf8')
+  assert all(x in body for x in ('B02-006','V01–V10','证据位置','适用范围','恢复条件'))
  test('Initialize-Stage',*ns,'-Phase','选型')
  test('Test-ProjectStructure',*ns,'-Phase','选型')
  assert all('保留预研数据' in (target/f).read_text(encoding='utf8') for f in extras)
