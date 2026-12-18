@@ -187,7 +187,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  original=sys.argv
  try:
   sys.argv=['workspace.py','Check-Workspace','--level=L1']
-  module=runpy.run_path(str(b/A/'workspace.py'))
+  module=runpy.run_path(str(b/A/'workspace.py'),run_name='__main__')
   due=module['review_due']
   verify=module['check_business_directories']
   mapped=[d.name for d in b.iterdir() if d.is_dir() and d.name[:2].isdigit()]

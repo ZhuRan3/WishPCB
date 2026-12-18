@@ -432,27 +432,28 @@ def audit_level(a):
   print('专项检查完成，仍须按变更运行相关回归')
   return
  full_check()
-parser=argparse.ArgumentParser()
-parser.add_argument('--level',choices=['L1','L2','L3','L4'],default='L4')
-parser.add_argument('--scope',choices=['','Skills','Docs','Resources','EDA','Projects'],default='')
-for arg in ('trigger','reason','base','eda','decision','evidence','issues'):
- parser.add_argument('--'+arg,default='')
-parser.add_argument('--saved',action='store_true')
-parser.add_argument('--phase',default='')
-parser.add_argument('action');parser.add_argument('--name',default='');parser.add_argument('--approval',default='')
-a=parser.parse_args()
-if a.action.startswith('New-') or a.action in ['Test-ProjectStructure','Initialize-Stage']:
- n=a.name
- check(re.fullmatch(r'[\w\u4e00-\u9fff][\w .\-+]{0,79}',n) and n==n.rstrip('. ') and not getattr(os.path,'isreserved',lambda x:Path(x).is_reserved())(n) and not n.startswith(('00-','99-')),'非法或保留项目名')
- if a.action in ['Test-ProjectStructure','Initialize-Stage']:
-  p=projects/n if (projects/n).exists() else pre/n
-  inspect(p)
-  stage(p,a.phase,a.action=='Initialize-Stage')
- elif a.action=="New-Revision":revise(projects/n,a)
- else:setup(n,a.approval,a.action=='New-HardwareProject')
-elif a.action in ['Sync-LcedaDocs','Get-LcedaEnvironment']:environment(a.action=='Sync-LcedaDocs')
-elif a.action=='Test-Resources':audit_all()
-elif a.action=='Test-Documentation':docs()
-elif a.action=='Test-SkillInventory':skills()
-elif a.action=='Check-Workspace':audit_level(a)
-else:raise SystemExit(2)
+if __name__=='__main__':
+ parser=argparse.ArgumentParser()
+ parser.add_argument('--level',choices=['L1','L2','L3','L4'],default='L4')
+ parser.add_argument('--scope',choices=['','Skills','Docs','Resources','EDA','Projects'],default='')
+ for arg in ('trigger','reason','base','eda','decision','evidence','issues'):
+  parser.add_argument('--'+arg,default='')
+ parser.add_argument('--saved',action='store_true')
+ parser.add_argument('--phase',default='')
+ parser.add_argument('action');parser.add_argument('--name',default='');parser.add_argument('--approval',default='')
+ a=parser.parse_args()
+ if a.action.startswith('New-') or a.action in ['Test-ProjectStructure','Initialize-Stage']:
+  n=a.name
+  check(re.fullmatch(r'[\w\u4e00-\u9fff][\w .\-+]{0,79}',n) and n==n.rstrip('. ') and not getattr(os.path,'isreserved',lambda x:Path(x).is_reserved())(n) and not n.startswith(('00-','99-')),'非法或保留项目名')
+  if a.action in ['Test-ProjectStructure','Initialize-Stage']:
+   p=projects/n if (projects/n).exists() else pre/n
+   inspect(p)
+   stage(p,a.phase,a.action=='Initialize-Stage')
+  elif a.action=="New-Revision":revise(projects/n,a)
+  else:setup(n,a.approval,a.action=='New-HardwareProject')
+ elif a.action in ['Sync-LcedaDocs','Get-LcedaEnvironment']:environment(a.action=='Sync-LcedaDocs')
+ elif a.action=='Test-Resources':audit_all()
+ elif a.action=='Test-Documentation':docs()
+ elif a.action=='Test-SkillInventory':skills()
+ elif a.action=='Check-Workspace':audit_level(a)
+ else:raise SystemExit(2)
