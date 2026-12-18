@@ -68,7 +68,19 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  assert not target.exists()
  idx=b/'项目索引.md'
  idx.write_text(idx.read_text(encoding='utf8').replace('|HW-0001|—|—|—|—|','|HW-0001|—|—|样机系列|—|'),encoding='utf8')
- test('New-HardwareProject',*ns,'-Approval','模拟确认')
+ sample=b/'摘要.md'
+ sample.write_text('缺项',encoding='utf8')
+ test('New-HardwareProject',*ns,'-Approval','模拟确认','-BaselineFile',str(sample),fail=True)
+ assert old.exists() and not target.exists()
+ summary=(b/M/'文档模板/立项摘要模板.md').read_text(encoding='utf8')
+ assert summary.count('## ')==15
+ summary=summary.replace('待补录','中文 Test · HW-0001',1).replace('待补录','板宽 36 mm',1).replace('待补录','待确认')
+ sample.write_text(summary,encoding='utf8')
+ test('New-HardwareProject',*ns,'-Approval','模拟确认','-BaselineFile',str(sample))
+ frozen=(target/'立项记录.md').read_bytes()
+ assert summary.strip() in (target/'立项记录.md').read_text(encoding='utf8') and '模拟确认' in frozen.decode('utf8')
+ with (target/'01-需求与讨论/产品最小定义.md').open('a',encoding='utf8') as f:f.write('变更后 42 mm')
+ assert (target/'立项记录.md').read_bytes()==frozen
  assert '|HW-0001|—|—|样机系列|—|' in idx.read_text(encoding='utf8')
  assert uid(target)=='HW-0001'
  assert '模拟原话一' in (target/first.relative_to(old)).read_text(encoding='utf8')
@@ -92,6 +104,9 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  test('New-HardwareProject',*ns,'-Approval','模拟确认',fail=True)
  test('New-ResearchProject','-Name','../错误',fail=True)
  test('New-HardwareProject','-Name','直接立项','-Approval','模拟授权')
+ direct=(b/P/'直接立项/立项记录.md').read_text(encoding='utf8')
+ assert '尚未形成完整基线' in direct and 'HW-0002' in direct and direct.count('## ')==15
+ assert (target/'立项记录.md').read_bytes()==frozen
  test('Test-ProjectStructure',*ns,'-Phase','选型',fail=True)
  for phase in '架构 选型 原理图 PCB 交付 实测 复盘 固件 结构'.split():
   sp.run(['python','-X','utf8',str(b/A/'workspace.py'),'Initialize-Stage','--name',ns[1],'--phase',phase],check=True)

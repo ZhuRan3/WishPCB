@@ -76,15 +76,15 @@ def identity_map():
    if folder.is_dir() and folder not in (pre,archive):
     check(folder in entries,'未登记目录 '+str(folder))
  return entries,names
-def setup(name,approval,formal):
+def setup(name,approval,formal,baseline=None):
  lock=index.with_suffix('.lock')
  try:lock.touch(exist_ok=False)
  except FileExistsError:raise SystemExit('建档锁已存在，请核对任务是否中断')
  try:
-  build_project(name,approval,formal)
+  build_project(name,approval,formal,baseline)
   identity_map()
  finally:lock.unlink()
-def build_project(name,approval,formal):
+def build_project(name,approval,formal,baseline=None):
  check(not formal or approval.strip(),'缺立项依据')
  x,y=pre/name,projects/name
  for f in [x,y,index,projects/'99-历史归档'/name]:safe(f)
@@ -107,7 +107,20 @@ def build_project(name,approval,formal):
  files={Path('README.md'):'# '+name+'\n\n永久编号：'+uid+'\n\n'+read(src/'README.md').split('\n',1)[1]}
  if formal:
   files[Path('AGENTS.md')]=read(src/'AGENTS.md')
-  files[Path('立项记录.md')]=f'# {name} · {today}\n\n批准依据　{approval}'
+  template=read(tmpl/'文档模板/立项摘要模板.md')
+  if baseline:
+   summary=read(Path(baseline))
+   parts=re.split(r'^## (.+)$',summary,flags=re.M)
+   check(parts[1::2]==re.findall(r'^## (.+)$',template,re.M),'立项摘要栏目不匹配')
+   check(all(s.strip() and s.strip()!='待补录' for s in parts[2::2]),'请补齐摘要或明确标记待确认事项')
+   summary=summary.strip()
+   status='已收录，按 B01-004 核对确认范围'
+  else:
+   summary=template.replace('待补录',f'{name} · {uid}',1)
+   status='待补录，尚未形成完整基线'
+  files[Path('立项记录.md')]=(f'# {name} · {uid} · {today}\n\n批准依据　{approval}\n\n'
+     f'初始立项基线 · {status}\n\n{summary}\n')
+  if not x.exists():files[Path('README.md')]+='\n[初始立项基线](立项记录.md)\n'
  docs='原始需求 项目背景 产品最小定义 Q&A 立项评估'.split()
  if formal:docs+=' 需求清单 需求变更记录 项目专属规则 规则例外记录'.split()
  for n in docs+['项目状态']:
@@ -471,6 +484,7 @@ if __name__=='__main__':
  parser.add_argument('--scope',choices=['','Skills','Docs','Resources','EDA','Projects'],default='')
  for arg in ('trigger','reason','base','eda','decision','evidence','issues'):
   parser.add_argument('--'+arg,default='')
+ parser.add_argument('--baseline',default='')
  parser.add_argument('--saved',action='store_true')
  parser.add_argument('--phase',default='')
  parser.add_argument('action');parser.add_argument('--name',default='');parser.add_argument('--approval',default='')
@@ -483,7 +497,7 @@ if __name__=='__main__':
    inspect(p)
    stage(p,a.phase,a.action=='Initialize-Stage')
   elif a.action=="New-Revision":revise(projects/n,a)
-  else:setup(n,a.approval,a.action=='New-HardwareProject')
+  else:setup(n,a.approval,a.action=='New-HardwareProject',a.baseline)
  elif a.action in ['Sync-LcedaDocs','Get-LcedaEnvironment']:environment(a.action=='Sync-LcedaDocs')
  elif a.action=='Test-Resources':audit_all()
  elif a.action=='Test-Documentation':docs()
