@@ -275,13 +275,20 @@ research_notes={
  '预研-架构':('02-方案与设计/设计决策.md','设计决策'),
  '预研-选型':('03-元器件与资料/元器件选型.md','元器件选型'),
  '预研-手册':('03-元器件与资料/数据手册/数据手册阅读笔记.md','数据手册阅读笔记'),
- '预研-功耗':('02-方案与设计/功耗预算.md','功耗预算'),
+ '预研-功耗':('02-方案与设计/02-电源设计/功耗预算.md','功耗预算'),
  '预研-风险':('06-检查与测试/问题清单.md','问题清单'),
  '预研-验证':('06-检查与测试/可行性验证.md','测试记录')}
 
+def budget_path(p):
+ current=p/research_notes['预研-功耗'][0]
+ legacy=p/'02-方案与设计/功耗预算.md'
+ for path in (current,legacy):safe(path)
+ check(not (current.exists() and legacy.exists()),'功耗预算存在新旧两份，请核对来源和引用后合并')
+ return legacy if legacy.exists() else current
+
 def research_note(p,phase,create):
  rel,template=research_notes[phase]
- path=p/rel
+ path=budget_path(p) if phase=='预研-功耗' else p/rel
  safe(path)
  if create:
   check(p.parent==pre,'预研扩展仅用于预研档案')
@@ -307,6 +314,18 @@ def stage(p,phase,create):
  'PCB':['04-EDA工程/PCB导出','04-EDA工程/3D预览','06-检查与测试/PCB检查','06-检查与测试/ERC与DRC'],
  '交付':['07-生产与交付'],'实测':['06-检查与测试/实物测试'],'复盘':['08-总结与复盘'],'固件':['09-固件开发'],'结构':['10-结构设计']}
  check(phase in folders,'阶段可选 '+str(list(folders)))
+ if phase=='架构':
+  base=p/folders[phase][0]
+  overview=base/'系统架构.md'
+  safe(overview)
+  budget=budget_path(p)
+  check(not budget.exists() or budget.is_file(),budget)
+  if create and not overview.exists():
+   body=read(tmpl/'文档模板/系统架构模板.md').replace('设计决策入口见同目录 设计决策.md。','[设计决策](设计决策.md)')
+   if budget.is_file():
+    body+='\n已有资料：[功耗预算]('+budget.relative_to(base).as_posix()+')，核对适用版本后采用。\n'
+   put(overview,body)
+  check(overview.is_file(),overview)
  for sub in folders[phase]:
   path=p/sub;safe(path)
   if create:keep(path)

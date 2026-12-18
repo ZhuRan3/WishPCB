@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  for phase in ('原理图','PCB','交付'):
   test('Initialize-Stage',*ns,'-Phase',phase,fail=True)
  extras=['02-方案与设计/设计决策.md','03-元器件与资料/元器件选型.md',
-         '03-元器件与资料/数据手册/数据手册阅读笔记.md','02-方案与设计/功耗预算.md',
+         '03-元器件与资料/数据手册/数据手册阅读笔记.md','02-方案与设计/02-电源设计/功耗预算.md',
          '06-检查与测试/问题清单.md','06-检查与测试/可行性验证.md']
  for i,phase in enumerate('架构 选型 手册 功耗 风险 验证'.split()):
   assert not (old/extras[i]).exists()
@@ -135,13 +135,38 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  test('New-ResearchProject','-Name','../错误',fail=True)
  test('New-HardwareProject','-Name','直接立项','-Approval','模拟授权')
  check_definition(b/P/'直接立项')
+ for entry in ('AGENTS.md','README.md'):
+  assert '02-方案与设计/系统架构.md' in (b/P/'直接立项'/entry).read_text(encoding='utf8')
  check_requirements(b/P/'直接立项')
  direct=(b/P/'直接立项/立项记录.md').read_text(encoding='utf8')
  assert '尚未形成完整基线' in direct and 'HW-0002' in direct and direct.count('## ')==15
  assert (target/'立项记录.md').read_bytes()==frozen
  test('Test-ProjectStructure',*ns,'-Phase','选型',fail=True)
+ overview=target/'02-方案与设计/系统架构.md'
+ assert not overview.exists()
+ test('Test-ProjectStructure',*ns,'-Phase','架构',fail=True)
+ direct_base=b/P/'直接立项/02-方案与设计'
+ test('Initialize-Stage','-Name','直接立项','-Phase','架构')
+ assert {x.name for x in direct_base.iterdir()}=={'系统架构.md','设计决策.md'}
+ legacy=direct_base/'功耗预算.md'
+ legacy.write_text('历史预算',encoding='utf8')
+ test('Test-ProjectStructure','-Name','直接立项','-Phase','预研-功耗')
+ assert legacy.read_text(encoding='utf8')=='历史预算' and not (direct_base/'02-电源设计').exists()
+ duplicate=direct_base/'02-电源设计/功耗预算.md'
+ duplicate.parent.mkdir()
+ duplicate.write_text('另一份预算',encoding='utf8')
+ test('Initialize-Stage','-Name','直接立项','-Phase','架构',fail=True)
+ assert legacy.read_text(encoding='utf8')=='历史预算' and duplicate.read_text(encoding='utf8')=='另一份预算'
+ duplicate.unlink()
+ duplicate.parent.rmdir()
  for phase in '架构 选型 原理图 PCB 交付 实测 复盘 固件 结构'.split():
   sp.run(['python','-X','utf8',str(b/A/'workspace.py'),'Initialize-Stage','--name',ns[1],'--phase',phase],check=True)
+ assert '02-电源设计/功耗预算.md' in overview.read_text(encoding='utf8')
+ with overview.open('a',encoding='utf8') as f:f.write('保留架构说明')
+ original=overview.read_bytes()
+ test('Initialize-Stage',*ns,'-Phase','架构')
+ test('Test-ProjectStructure',*ns,'-Phase','架构')
+ assert overview.read_bytes()==original
  for record in (target/extras[-1],next(target.rglob('测试记录.md'))):
   body=record.read_text(encoding='utf8')
   assert all(x in body for x in ('B02-006','V01–V10','证据位置','适用范围','恢复条件'))
