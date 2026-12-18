@@ -59,6 +59,8 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  text=text.replace('|待确认|||','|暂时跳过|QA-001|样机后重访|',1)
  assert all(x in text for x in ('B01-003','本次评估结论','用户决定','可继续工作与阻断范围'))
  text+='\n模拟评估：有条件立项。待核结构接口，布局定稿仍阻断。用户决定待确认。\n'
+ assert 'B01-005' in text and '恢复条件与重访节点' in text
+ text=text.replace('## 阶段结论','|制造包|延后|P02 实验，辅助 P01|不可投产|安全检查保留|转打样前恢复|QA-001|\n\n## 阶段结论')
  (old/review).write_text(text,encoding='utf8')
  qa='01-需求与讨论/Q&A.md'
  with (old/qa).open('a',encoding='utf8') as f:f.write('QA-001 样例')
@@ -75,6 +77,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  summary=(b/M/'文档模板/立项摘要模板.md').read_text(encoding='utf8')
  assert summary.count('## ')==15
  summary=summary.replace('待补录','中文 Test · HW-0001',1).replace('待补录','板宽 36 mm',1).replace('待补录','待确认')
+ summary=summary.replace('## 14 开发阶段及下一步计划\n\n待确认','## 14 开发阶段及下一步计划\n\nP02 实验，辅助 P01，转打样前恢复制造审查')
  sample.write_text(summary,encoding='utf8')
  test('New-HardwareProject',*ns,'-Approval','模拟确认','-BaselineFile',str(sample))
  frozen=(target/'立项记录.md').read_bytes()
@@ -88,6 +91,9 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  req=(target/'01-需求与讨论/需求清单.md').read_text(encoding='utf8')
  assert all(x in req for x in ('用户原话','标准化需求','U01–U08','Agent 推断','核实依据','验收条件'))
  assert (target/review).read_text(encoding='utf8')==text
+ assert '转打样前恢复制造审查' in frozen.decode('utf8')
+ with (target/review).open('a',encoding='utf8') as f:f.write('\n模拟决定 P04：恢复制造审查，待验证。')
+ assert (target/'立项记录.md').read_bytes()==frozen
  assert 'QA-001' in (target/qa).read_text(encoding='utf8')
  state=(target/'项目状态.md').read_text(encoding='utf8')
  assert all(x in state for x in ('当前有效授权','逐人核对','写入范围','重读结果'))
