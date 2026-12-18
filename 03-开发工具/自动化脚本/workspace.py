@@ -114,6 +114,13 @@ def build_project(name,approval,formal):
   rel=Path(n+'.md') if n=='项目状态' else q/(n+'.md')
   files[rel]=read(tmpl/'文档模板'/(n+'模板.md'))
  entry=f'|{name}|[{phase}档案]({target.as_posix().replace(" ","%20")}/README.md)|{phase}|{uid}|{aliases}|{version}|{series}|{origin}|'
+ if not formal:
+  first=q/'交流记录'/f'{today}-预研启动.md'
+  note=read(tmpl/'文档模板/交流记录模板.md').replace('待记录',f'{today} · {name} · 预研启动',1)
+  files[Path('README.md')]+=('\n\n[项目状态](项目状态.md) · [背景](01-需求与讨论/项目背景.md) · '
+   '[原始需求](01-需求与讨论/原始需求.md) · [最小定义](01-需求与讨论/产品最小定义.md) · '
+   '[问答](01-需求与讨论/Q%26A.md) · [立项评估](01-需求与讨论/立项评估.md) · '
+   f'[首次交流]({first.as_posix()})\n')
  if x.exists():
   check(x.is_dir() and (x/'README.md').is_file() and (x/'项目状态.md').is_file(),'预研档案异常')
   check(not any((x/p).exists() for p in [Path('AGENTS.md'),Path('立项记录.md')]),'已有专属指令或立项记录，请人工合并')
@@ -123,6 +130,7 @@ def build_project(name,approval,formal):
  for p,v in files.items():
   if not (target/p).exists():put(target/p,v)
  keep(target/q/'交流记录')
+ if not formal:put(target/first,note)
  state=target/'项目状态.md'
  text=read(state)
  heading='## 当前阶段'
@@ -243,8 +251,33 @@ def audit_all():
  for folder in projects.rglob(materials):
   if folder.is_dir():count+=audit_resources(folder,registry)
  print('资源清单已核对，登记文件数',count)
+research_notes={
+ '预研-架构':('02-方案与设计/设计决策.md','设计决策'),
+ '预研-选型':('03-元器件与资料/元器件选型.md','元器件选型'),
+ '预研-手册':('03-元器件与资料/数据手册/数据手册阅读笔记.md','数据手册阅读笔记'),
+ '预研-功耗':('02-方案与设计/功耗预算.md','功耗预算'),
+ '预研-风险':('06-检查与测试/问题清单.md','问题清单'),
+ '预研-验证':('06-检查与测试/可行性验证.md','测试记录')}
+
+def research_note(p,phase,create):
+ rel,template=research_notes[phase]
+ path=p/rel
+ safe(path)
+ if create:
+  check(p.parent==pre,'预研扩展仅用于预研档案')
+  body=read(tmpl/'文档模板'/(template+'模板.md'))
+  if not path.exists():put(path,body)
+ check(path.is_file(),path)
+ if rel.startswith(materials+'/'):
+  table=p/materials/catalog
+  safe(table)
+  if create and not table.exists():put(table,columns)
+  audit_resources(table.parent,{})
+ print(phase,'资料路径已核对，内容须按原始交流和实际依据填写')
+
 def stage(p,phase,create):
  if not phase:return
+ if phase in research_notes:return research_note(p,phase,create)
  check(p.parent==projects,'预研阶段不创建正式工程目录')
  folders={
  '架构':['02-方案与设计'],

@@ -14,6 +14,9 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  (b/'Architecture.md').write_text('# 模拟地图',encoding='utf8')
  (b/'项目索引.md').write_text('# 隔离索引\n\n|项目|位置|状态|永久编号|历史名称|硬件版本|产品系列|来源项目编号|\n|---|---|---|---|---|---|---|---|\n',encoding='utf8')
  (b/P/'00-想法与预研').mkdir(parents=True)
+ for n in ['README.md','AGENTS.md','01-管理与规范/规则与文档索引.md','01-管理与规范/文档维护规范.md','03-开发工具/Skill管理与索引.md','.agents/skills/hardware-workspace/SKILL.md']:
+  (b/n).parent.mkdir(exist_ok=True,parents=True)
+  (b/n).write_text('# 入口',encoding='utf8')
  def test(cmd,*args,fail=False):
   f=next((b/A).rglob(cmd+'.ps1'))
   x=sp.run(['pwsh','-NoProfile','-File',str(f),*args],capture_output=True)
@@ -26,6 +29,24 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  def uid(folder):
   return (folder/'README.md').read_text(encoding='utf8').split('永久编号：')[1].splitlines()[0]
  assert uid(old)=='HW-0001'
+ assert {f.name for f in old.iterdir()}=={'README.md','项目状态.md','01-需求与讨论'}
+ first,=(old/'01-需求与讨论/交流记录').glob('*-预研启动.md')
+ assert ns[1] in first.read_text(encoding='utf8')
+ with first.open('a',encoding='utf8') as f:f.write('模拟原话一')
+ for phase in ('原理图','PCB','交付'):
+  test('Initialize-Stage',*ns,'-Phase',phase,fail=True)
+ extras=['02-方案与设计/设计决策.md','03-元器件与资料/元器件选型.md',
+         '03-元器件与资料/数据手册/数据手册阅读笔记.md','02-方案与设计/功耗预算.md',
+         '06-检查与测试/问题清单.md','06-检查与测试/可行性验证.md']
+ for i,phase in enumerate('架构 选型 手册 功耗 风险 验证'.split()):
+  assert not (old/extras[i]).exists()
+  args=['python','-X','utf8',str(b/A/'workspace.py'),'Initialize-Stage','--name',ns[1],'--phase','预研-'+phase]
+  sp.run(args,check=True)
+  with (old/extras[i]).open('a',encoding='utf8') as f:f.write('保留预研数据')
+  sp.run(args,check=True)
+ assert not (old/'03-元器件与资料/BOM').exists()
+ assert not (old/'04-EDA工程').exists() and not (old/'07-生产与交付').exists()
+ test('Test-Documentation')
  def check_task_audit(folder):
   status_text=(folder/'项目状态.md').read_text(encoding='utf8')
   assert status_text.count('## 任务记录与审计')==1
@@ -48,6 +69,8 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  test('New-HardwareProject',*ns,'-Approval','模拟确认')
  assert '|HW-0001|—|—|样机系列|—|' in idx.read_text(encoding='utf8')
  assert uid(target)=='HW-0001'
+ assert '模拟原话一' in (target/first.relative_to(old)).read_text(encoding='utf8')
+ assert all('保留预研数据' in (target/f).read_text(encoding='utf8') for f in extras)
  req=(target/'01-需求与讨论/需求清单.md').read_text(encoding='utf8')
  assert all(x in req for x in ('用户原话','标准化需求','U01–U08','Agent 推断','核实依据','验收条件'))
  assert (target/review).read_text(encoding='utf8')==text
@@ -72,6 +95,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   sp.run(['python','-X','utf8',str(b/A/'workspace.py'),'Initialize-Stage','--name',ns[1],'--phase',phase],check=True)
  test('Initialize-Stage',*ns,'-Phase','选型')
  test('Test-ProjectStructure',*ns,'-Phase','选型')
+ assert all('保留预研数据' in (target/f).read_text(encoding='utf8') for f in extras)
  src=target/'04-EDA工程/工程源文件/模拟.eprj3'
  revdir=target/'05-开发过程/工程快照'
  def revision(base,trigger='阶段',fail=False):
@@ -151,9 +175,6 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  test('New-ResearchProject','-Name','直接立项',fail=True)
  test('New-ResearchProject','-Name','下一台')
  assert uid(b/P/'00-想法与预研'/'下一台')=='HW-0003'
- for n in ['README.md','AGENTS.md','01-管理与规范/规则与文档索引.md','01-管理与规范/文档维护规范.md','03-开发工具/Skill管理与索引.md','.agents/skills/hardware-workspace/SKILL.md']:
-  (b/n).parent.mkdir(exist_ok=True,parents=True)
-  (b/n).write_text('# 入口',encoding='utf8')
  record=b/'更新记录.md'
  record.write_text('# 尚无记录',encoding='utf8')
  test('Check-Workspace','-Level','L1','-Name','HW-0001')
