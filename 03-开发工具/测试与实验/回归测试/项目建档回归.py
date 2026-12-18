@@ -172,6 +172,8 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   sp.run(['python','-X','utf8',str(b/A/'workspace.py'),'Initialize-Stage','--name',ns[1],'--phase',phase],check=True)
  check_overview(overview)
  assert '02-电源设计/功耗预算.md' in overview.read_text(encoding='utf8')
+ budget=(overview.parent/'02-电源设计/功耗预算.md').read_text(encoding='utf8')
+ assert all(x in budget for x in ('B03-006','PW01–PW10','最大持续电流','瞬态峰值','余量依据','计算、仿真、实测','保留预研数据'))
  with overview.open('a',encoding='utf8') as f:f.write('保留架构说明')
  original=overview.read_bytes()
  test('Initialize-Stage',*ns,'-Phase','架构')
