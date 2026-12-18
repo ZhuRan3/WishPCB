@@ -20,7 +20,7 @@
 |S14|3|lceda-export|生产文件导出|计划中|
 |S15|3|hardware-release|版本发布|计划中|
 |S16|3|hardware-testing|实物测试|计划中|
-|S17|4|hardware-workspace-audit|工作空间审查|计划中|
+|S17|4|hardware-workspace-audit|过程、收尾及工作空间审计|试运行|
 |S18|4|hardware-retrospective|项目复盘|计划中|
 |S19|4|hardware-knowledge|知识沉淀|计划中|
 |S20|4|lceda-toolchain-check|工具链兼容性|计划中|
