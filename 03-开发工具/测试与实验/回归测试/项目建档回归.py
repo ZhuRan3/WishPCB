@@ -26,6 +26,12 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  def uid(folder):
   return (folder/'README.md').read_text(encoding='utf8').split('永久编号：')[1].splitlines()[0]
  assert uid(old)=='HW-0001'
+ def check_task_audit(folder):
+  status_text=(folder/'项目状态.md').read_text(encoding='utf8')
+  assert status_text.count('## 任务记录与审计')==1
+  assert all(x in status_text for x in ('AGENT-006.7','指定写入者','落档回执','任务结果','审计结论','补正与复核'))
+ check_task_audit(old)
+ with (old/'项目状态.md').open('a',encoding='utf8') as f:f.write('预研任务留痕样例\n')
  review='01-需求与讨论/立项评估.md'
  text=(old/review).read_text(encoding='utf8')
  assert all(text.count(f'|{i:02} ')==1 for i in range(1,13))
@@ -48,7 +54,10 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  assert 'QA-001' in (target/qa).read_text(encoding='utf8')
  state=(target/'项目状态.md').read_text(encoding='utf8')
  assert all(x in state for x in ('当前有效授权','逐人核对','写入范围','重读结果'))
+ check_task_audit(target)
+ assert '预研任务留痕样例' in state
  instructions=(target/'AGENTS.md').read_text(encoding='utf8')
+ assert 'AGENT-006.7' in instructions and '逐人逐项审计' in instructions
  assert all(x in instructions for x in ('AGENT-006.5','AGENT-006.6','七项理解核验'))
  assert all(x in state for x in ('AGENT-006.6','新增、变化、冲突','关键约束对行动的影响'))
  assert state.split('## 当前阶段')[1].strip().startswith('正式'),state
