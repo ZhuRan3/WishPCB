@@ -187,7 +187,22 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  original=sys.argv
  try:
   sys.argv=['workspace.py','Check-Workspace','--level=L1']
-  due=runpy.run_path(str(b/A/'workspace.py'))['review_due']
+  module=runpy.run_path(str(b/A/'workspace.py'))
+  due=module['review_due']
+  verify=module['check_business_directories']
+  mapped=[d.name for d in b.iterdir() if d.is_dir() and d.name[:2].isdigit()]
+  (b/'Architecture.md').write_text('\n'.join(f'- [{n}]({n}/README.md)' for n in mapped),encoding='utf8')
+  verify()
+  with (b/'Architecture.md').open('a',encoding='utf8') as f:f.write('\n- [异常](09-缺失目录/README.md)\n')
+  try:verify()
+  except SystemExit as err:assert '09-缺失目录' in str(err)
+  else:raise AssertionError('漏报地图有而磁盘缺失的一级目录')
+  (b/'09-缺失目录').mkdir()
+  verify()
+  (b/'08-临时归档').mkdir()
+  try:verify()
+  except SystemExit as err:assert '08-临时归档' in str(err)
+  else:raise AssertionError('漏报未登记一级目录')
   base=datetime.date(2026,12,17)
   heading='## ARCH-011 全面复核完成 '
   line=heading+str(base)

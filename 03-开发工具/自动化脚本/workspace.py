@@ -344,7 +344,14 @@ def revise(p,a):
   else:put(log,content)
   print(uid,event,rev)
  finally:lock.unlink()
+def check_business_directories():
+ # Only numbered business directories, not Git or hidden application metadata.
+ actual={p.name for p in root.iterdir() if p.is_dir() and re.match(r'^\d{2}-',p.name)}
+ mapped={unquote(n) for n in re.findall(r'^- \[[^\]]+\]\((\d{2}-[^/]+)/README\.md\)',read(Path('Architecture.md')),re.M)}
+ check(not actual-mapped,'未登记的一级业务目录，请核对架构与授权：'+str(sorted(actual-mapped)))
+ check(not mapped-actual,'地图登记目录缺失：'+str(sorted(mapped-actual)))
 def full_check():
+ check_business_directories()
  for i in range(1,8):check(len(list(root.glob(f'0{i}-*/README.md')))==1,i)
  idx=read(Path('01-管理与规范/规则与文档索引.md'))
  for f in Path('01-管理与规范').glob('*.md'):
