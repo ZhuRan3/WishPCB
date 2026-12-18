@@ -79,7 +79,7 @@ def evidence(project, name):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('action', choices='plan start checkpoint recover audit block reopen finish cancel'.split())
+    ap.add_argument('action', choices='plan start checkpoint pause resume recover audit block reopen finish cancel'.split())
     ap.add_argument('project')
     ap.add_argument('id', nargs='?')
     for k in ['owner', 'note', 'evidence', 'reviewer', 'approval', 'review']:
@@ -89,7 +89,10 @@ def main():
     ap.add_argument('--risk', choices=['R'+str(i) for i in range(5)])
     ap.add_argument('--accepted', action='store_true')
     ap.add_argument('--reread', action='store_true')
+    ap.add_argument('--reason',choices='短期中断 项目切换 等待外部条件 技术阻断 需求暂缓 长期暂停 异常中断'.split())
+    ap.add_argument('--condition',default='')
     a = ap.parse_args()
+    check(a.action=='pause' or not (a.reason or a.condition),'暂停参数仅用于 pause')
     op, key = a.action, a.id
     p = lightweight(a.project)
     check(p is not None, '项目必填')
@@ -132,6 +135,9 @@ def main():
             del db['问答待同步']
         else:
             print('原始交流变化，Q&A 未见同步，请核对内容')
+    paused=db.get('项目暂停')
+    if paused:
+        print('项目暂停中',paused)
     if op in ('recover', 'audit'):
         check(not key or key in tasks, '未知任务')
         print('当前状态原文：',state,'\n',before.partition('## 调度事件')[0]+tail)
@@ -159,10 +165,42 @@ def main():
                     print('历史证据版本已变化，请对照完工基线',f)
         docs(p)
         if op == 'audit':
-            check(marker and tasks and not failed and not diff, '审计待复核，不得据此放行')
+            check(not paused and marker and tasks and not failed and not diff, '审计待复核，不得据此放行')
             print('结构核查通过，仍需 S17 语义核查')
         return
     check(p.parent != archive, '归档项目仅可读取')
+    def save(entry):
+        nonlocal before
+        if not marker:
+            before=before.rstrip()+'\n\n## 调度事件\n\n'
+        before=before.rstrip()+'\n'+entry+'\n\n'
+        check(inputs(p,raw.partition(BEGIN)[0]+tail)==now,'执行中依据已变化，请恢复后重试')
+        db['基线']=now.copy()
+        db['基线']['状态正文']=hashlib.sha256((before+tail).strip().encode()).hexdigest()
+        data=json.dumps(db,ensure_ascii=False,separators=(',',':'))
+        change(state,raw,before+BEGIN+data+END+tail)
+        print(entry)
+        check(read(state)==before+BEGIN+data+END+tail, '调度记录回读不一致')
+
+    if op in ('pause','resume'):
+        check(not key and not a.risk,'项目暂停或恢复不带任务编号及风险参数')
+        check(a.note.strip() and all(x not in a.note+a.condition for x in
+              ('\n','\r',HEADER,'## 调度事件',FENCE)), '需提供有效单行说明')
+        stamp=datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+        if op=='pause':
+            check(not paused,'项目已暂停')
+            check(a.reason and a.condition.strip(),'需指定暂停类型和恢复条件')
+            db['项目暂停']={'时间':stamp,'类型':a.reason,'说明':a.note,'恢复条件':a.condition}
+            save(f'- {stamp} · 项目暂停 · {a.reason} · {a.note} · 恢复条件：{a.condition}')
+        else:
+            check(paused,'项目未暂停')
+            check(a.reread and a.accepted,'须重读并核实恢复条件与有效权限')
+            check('问答待同步' not in db,'先同步 Q&A')
+            docs(p)
+            del db['项目暂停']
+            save(f'- {stamp} · 恢复项目调度 · {a.note} · 不解除任务阻断')
+        return
+    check(not paused or op in ('checkpoint','block','cancel'),'项目暂停中，不能启动或放行任务')
     check(key and re.fullmatch(r'[A-Za-z0-9_-]{1,40}', key), '任务编号无效')
     check(all(not any(bad in value for bad in (HEADER,'## 调度事件','\\n','\\r',FENCE))
               for value in [a.note,a.owner,a.reviewer]+a.write+a.expect), '字段含保留标记或换行')
@@ -250,20 +288,12 @@ def main():
     entry=f"- {stamp} · {key} · {op} · {t['责任人']} · {t['状态']} · {a.note}"
     if op in ('finish','reopen'):
         entry += ' · '+str(refs)+' '+a.reviewer
-    if not marker:
-        before=before.rstrip()+'\n\n## 调度事件\n\n'
-    before=before.rstrip()+'\n'+entry+'\n\n'
     if op=='cancel':
         t['待重读']=[]
-    check(inputs(p,raw.partition(BEGIN)[0]+tail)==now,'执行中依据已变化，请恢复后重试')
-    db['基线']=now.copy()
-    db['基线']['状态正文']=hashlib.sha256((before+tail).strip().encode()).hexdigest()
-    data=json.dumps(db,ensure_ascii=False,separators=(',',':'))
-    change(state,raw,before+BEGIN+data+END+tail)
-    print(entry)
+    save(entry)
     if t['状态'] in ('进行中','阻断'):
         print('待核实更新',missing(p,t))
-    check(read(state)==before+BEGIN+data+END+tail, '调度记录回读不一致')
+
 
 
 def missing(p,t):
