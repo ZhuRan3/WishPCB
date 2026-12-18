@@ -102,6 +102,10 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   priority=next(line for line in req.splitlines() if line.startswith('- 需求优先级'))
   assert all(code+' ' in priority for code in ('P0','P1','P2','P3','P4','PX'))
   assert '已确认、暂定、待确认、不适用' in req
+  assert all(x in req for x in ('B02-005','父需求','新旧 REQ','废弃不复用'))
+  assert not any(line.startswith('## REQ-') and line[7:8].isdigit() for line in req.splitlines())
+  changes=(folder/'01-需求与讨论/需求变更记录.md').read_text(encoding='utf8')
+  assert 'B02-005' in changes and '受影响的 REQ' in changes
  check_requirements(target)
  assert (target/review).read_text(encoding='utf8')==text
  assert '转打样前恢复制造审查' in frozen.decode('utf8')
