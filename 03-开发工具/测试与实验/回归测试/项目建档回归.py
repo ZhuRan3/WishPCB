@@ -138,7 +138,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  test('New-ResearchProject','-Name','直接立项',fail=True)
  test('New-ResearchProject','-Name','下一台')
  assert uid(b/P/'00-想法与预研'/'下一台')=='HW-0003'
- for n in ['README.md','AGENTS.md','01-管理与规范/规则与文档索引.md','03-开发工具/Skill管理与索引.md','.agents/skills/hardware-workspace/SKILL.md']:
+ for n in ['README.md','AGENTS.md','01-管理与规范/规则与文档索引.md','01-管理与规范/文档维护规范.md','03-开发工具/Skill管理与索引.md','.agents/skills/hardware-workspace/SKILL.md']:
   (b/n).parent.mkdir(exist_ok=True,parents=True)
   (b/n).write_text('# 入口',encoding='utf8')
  record=b/'更新记录.md'
@@ -147,6 +147,9 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  test('Check-Workspace','-Level','L2',*ns,'-Phase','选型')
  test('Check-Workspace','-Level','L3','-Scope','Resources',fail=True)
  assert record.read_text(encoding='utf8')=='# 尚无记录'
+ for note,field in [('设计决策','最终取舍'),('元器件选型','改选条件')]:
+  content=next(target.rglob(note+'.md')).read_text(encoding='utf8')
+  assert 'AGENT-006.2' in content and field in content
  test('Test-Documentation')
  (target/'故障注入.md').write_text('[失效](missing.md)',encoding='utf8')
  test('Test-Documentation',fail=True)
