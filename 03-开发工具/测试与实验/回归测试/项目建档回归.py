@@ -51,6 +51,12 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   status_text=(folder/'项目状态.md').read_text(encoding='utf8')
   assert status_text.count('## 任务记录与审计')==1
   assert all(x in status_text for x in ('AGENT-006.7','指定写入者','落档回执','任务结果','审计结论','补正与复核'))
+ def check_definition(folder):
+  doc=(folder/'01-需求与讨论/产品最小定义.md').read_text(encoding='utf8')
+  headings=[line for line in doc.splitlines() if line.startswith('## ')]
+  names='产品身份 一句话定义 产品目标 用户与使用场景 核心功能 功能边界 核心性能指标 供电与功耗 接口与通信 结构与尺寸 环境与可靠性 硬件与固件边界 成本与制造 验收目标 待定事项与假设 版本与确认依据'.split()
+  assert headings==[f'## {i:02} {name}' for i,name in enumerate(names,1)],headings
+ check_definition(old)
  check_task_audit(old)
  with (old/'项目状态.md').open('a',encoding='utf8') as f:f.write('预研任务留痕样例\n')
  review='01-需求与讨论/立项评估.md'
@@ -97,6 +103,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  assert 'QA-001' in (target/qa).read_text(encoding='utf8')
  state=(target/'项目状态.md').read_text(encoding='utf8')
  assert all(x in state for x in ('当前有效授权','逐人核对','写入范围','重读结果'))
+ check_definition(target)
  check_task_audit(target)
  assert '预研任务留痕样例' in state
  instructions=(target/'AGENTS.md').read_text(encoding='utf8')
@@ -110,6 +117,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  test('New-HardwareProject',*ns,'-Approval','模拟确认',fail=True)
  test('New-ResearchProject','-Name','../错误',fail=True)
  test('New-HardwareProject','-Name','直接立项','-Approval','模拟授权')
+ check_definition(b/P/'直接立项')
  direct=(b/P/'直接立项/立项记录.md').read_text(encoding='utf8')
  assert '尚未形成完整基线' in direct and 'HW-0002' in direct and direct.count('## ')==15
  assert (target/'立项记录.md').read_bytes()==frozen
