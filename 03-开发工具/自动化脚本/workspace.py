@@ -76,6 +76,12 @@ def identity_map():
    if folder.is_dir() and folder not in (pre,archive):
     check(folder in entries,'未登记目录 '+str(folder))
  return entries,names
+def check_project_write(p,entries=None):
+ if entries is None:entries=identity_map()[0]
+ check(p in entries,'项目未登记')
+ status=entries[p][2].strip()
+ check(p.parent!=archive and status not in ('归档','已归档','终止','已终止'),
+       '终止或归档项目只读，需明确恢复授权并核对状态')
 def setup(name,approval,formal,baseline=None):
  lock=index.with_suffix('.lock')
  try:lock.touch(exist_ok=False)
@@ -94,6 +100,7 @@ def build_project(name,approval,formal,baseline=None):
  old=read(index)
  entries,names=identity_map()
  if x in entries:
+  check_project_write(x,entries)
   _,_,_,uid,aliases,version,series,origin=entries[x]
  else:
   check(name.casefold() not in names,'当前名或历史名称已登记，请先核对项目')
@@ -290,6 +297,7 @@ def research_note(p,phase,create):
 
 def stage(p,phase,create):
  if not phase:return
+ if create:check_project_write(p)
  if phase in research_notes:return research_note(p,phase,create)
  check(p.parent==projects,'预研阶段不创建正式工程目录')
  folders={
@@ -330,7 +338,9 @@ def source_manifest(folder):
 def revise(p,a):
  check(p.parent==projects,'仅正式项目可创建工程修订')
  inspect(p)
- uid=identity_map()[0][p][3]
+ entries=identity_map()[0]
+ check_project_write(p,entries)
+ uid=entries[p][3]
  source=p/'04-EDA工程/工程源文件'
  work=p/'05-开发过程'
  store=work/'工程快照'

@@ -46,6 +46,19 @@ with TemporaryDirectory() as folder:
     (p.parent/'00-想法与预研').mkdir(parents=True)
     run('workspace.py','New-HardwareProject','--name',p.name,'--approval','仅测试')
     state=p/'项目状态.md'
+    idx=b/'项目索引.md'
+    original=idx.read_text(encoding='utf8')
+    assert '|正式|HW-0001|' in original
+    for status in ('已终止','归档'):
+        idx.write_text(original.replace('|正式|','|'+status+'|'),encoding='utf8')
+        call('recover')
+        plan('A',qa,fail='终止或归档项目只读')
+        run('workspace.py','Initialize-Stage','--name',p.name,'--phase','架构',fail='终止或归档项目只读')
+        run('workspace.py','New-Revision','--name',p.name,fail='终止或归档项目只读')
+        assert not (p/'02-方案与设计').exists()
+    idx.write_text(original.replace('|正式|','|已结项|'),encoding='utf8')
+    call('recover')
+    idx.write_text(original.replace('|正式|','|维护中|'),encoding='utf8')
     plan('A',qa)
     plan('B',qa,'--after','A')
     plan('C',qa)
@@ -123,4 +136,9 @@ with TemporaryDirectory() as folder:
     pending.unlink()
     state.write_text(state.read_text(encoding='utf8').split('## 调度快照')[0],encoding='utf8')
     call('start','G',fail='快照缺失')
+    old=b/'06-硬件项目/00-想法与预研/停止预研'
+    run('workspace.py','New-ResearchProject','--name',old.name)
+    idx.write_text(idx.read_text(encoding='utf8').replace('|预研|HW-0002|','|已终止|HW-0002|'),encoding='utf8')
+    run('workspace.py','New-HardwareProject','--name',old.name,'--approval','模拟立项',fail='终止或归档项目只读')
+    assert old.is_dir()
     print('隔离调度与恢复检查通过',count)

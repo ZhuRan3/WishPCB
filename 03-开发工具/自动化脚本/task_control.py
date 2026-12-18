@@ -6,7 +6,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from workspace import lightweight, check, read, safe, change, docs, archive
+from workspace import lightweight, check, read, safe, change, docs, check_project_write
 
 HEADER = '## 调度快照（工具维护）'
 FENCE = chr(96) * 3
@@ -168,7 +168,7 @@ def main():
             check(not paused and marker and tasks and not failed and not diff, '审计待复核，不得据此放行')
             print('结构核查通过，仍需 S17 语义核查')
         return
-    check(p.parent != archive, '归档项目仅可读取')
+    check_project_write(p)
     def save(entry):
         nonlocal before
         if not marker:
