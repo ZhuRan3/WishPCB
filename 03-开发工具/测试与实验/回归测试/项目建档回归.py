@@ -42,6 +42,8 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  test('New-HardwareProject',*ns,'-Approval','模拟确认')
  assert '|HW-0001|—|—|样机系列|—|' in idx.read_text(encoding='utf8')
  assert uid(target)=='HW-0001'
+ req=(target/'01-需求与讨论/需求清单.md').read_text(encoding='utf8')
+ assert all(x in req for x in ('用户原话','标准化需求','U01–U08','Agent 推断','核实依据','验收条件'))
  assert (target/review).read_text(encoding='utf8')==text
  assert 'QA-001' in (target/qa).read_text(encoding='utf8')
  state=(target/'项目状态.md').read_text(encoding='utf8')
