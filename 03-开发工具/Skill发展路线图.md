@@ -25,6 +25,7 @@
 |S19|4|hardware-knowledge|知识沉淀|计划中|
 |S20|4|lceda-toolchain-check|工具链兼容性|计划中|
 |S21|按需|hardware-teaching|硬件专题讲义制作、交互与单文件验收|计划中|
+|S22|按需|hardware-solution-comparison|硬件技术路线比较与推荐|试运行|
 
 ## S21 · 教学体系分阶段建设
 

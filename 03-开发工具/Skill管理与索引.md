@@ -13,5 +13,6 @@ V1.0.0 · 试运行。每次进入任务先查 S01，S04 贯穿过程。依赖�
 |S07|[嘉立创EDA命令行](../.agents/skills/lceda-cli/SKILL.md)|调用 lceda-pro，发现命令和扩展API，连接、修改、验证和导出嘉立创专业版工程。|
 |S08|[硬件设计审查](../.agents/skills/hardware-design-review/SKILL.md)|原理图、PCB、生产资料及工程变更审查，核对验证证据。|
 |S17|[工作空间审计](../.agents/skills/hardware-workspace-audit/SKILL.md)|T2–T5 开始、事件、交接与收尾，查漏、补正、分级出具审计报告及核对证据回链。普通咨询不触发。|
+|S22|[硬件技术方案比较](../.agents/skills/hardware-solution-comparison/SKILL.md)|试运行。比较架构、电路路线或影响系统的换料方案，纯器件核对用 S05。|
 
 调度工具由 S01 接续、S04 记录、S17 复核。见[使用说明](工具使用说明.md)。
