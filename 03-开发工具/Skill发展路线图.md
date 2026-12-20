@@ -12,7 +12,7 @@
 |S06|1|hardware-datasheet-review|数据手册分析|试运行|
 |S07|1|lceda-cli|嘉立创EDA命令行|试运行|
 |S08|1|hardware-design-review|硬件设计审查|试运行|
-|S09|2|hardware-system-design|架构与预算|计划中|
+|S09|2|hardware-system-design|架构、预算、变更分析与 G3 审查|试运行|
 |S10|2|lceda-schematic|原理图设计|计划中|
 |S11|2|lceda-pcb-layout|PCB布局|计划中|
 |S12|2|lceda-pcb-routing|PCB布线|计划中|

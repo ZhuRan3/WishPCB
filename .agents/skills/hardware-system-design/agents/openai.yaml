@@ -1,0 +1,4 @@
+interface:
+  display_name: "硬件系统架构设计"
+  short_description: "规划硬件架构与资源预算，复核 G3 证据并界定可继续和受阻范围"
+  default_prompt: "使用 $hardware-system-design 审查当前硬件项目架构，说明 G3 依据、风险及可推进范围。"
