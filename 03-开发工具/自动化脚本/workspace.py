@@ -302,6 +302,64 @@ def research_note(p,phase,create):
   audit_resources(table.parent,{})
  print(phase,'资料路径已核对，内容须按原始交流和实际依据填写')
 
+def project_bom(p,create=False):
+ import io
+ path=p/materials/'BOM/项目BOM.csv'
+ safe(path)
+ header=read(tmpl/'文档模板/项目BOM模板.csv').strip()
+ if create and not path.exists():
+  existing=[f.name for f in path.parent.iterdir() if f.name!='.gitkeep']
+  check(not existing,'已有 BOM 资料，请核对后复用或迁移，未生成平行主表')
+  put(path,'\ufeff'+header)
+ check(path.is_file(),'缺少项目BOM.csv，请核对选型阶段资料')
+ raw=path.read_bytes()
+ rows=list(csv.reader(io.StringIO(raw.decode('utf-8-sig'),newline=''),strict=True))
+ check(rows and rows[0]==header.split(','),'BOM 表头与模板不一致，保留原文件')
+ for i,row in enumerate(rows[1:],2):
+  check(len(row)==len(rows[0]) and any(row),f'BOM 第 {i} 条记录为空或列数不符')
+ return path,rows,hashlib.sha256(raw).hexdigest()
+
+def export_bom(p):
+ import io
+ check(p.parent==projects,'仅正式项目可导出管理 BOM')
+ check_project_write(p)
+ src,rows,sha=project_bom(p)
+ dest=src.with_suffix('.xlsx')
+ safe(dest)
+ check(not dest.exists(),'已有 Excel，请先审查人工差异并保留原件')
+ try:
+  from openpyxl import Workbook
+  from openpyxl.styles import Font,PatternFill,Alignment
+  from openpyxl.utils import get_column_letter
+ except ImportError:raise SystemExit('导出 Excel 需要 openpyxl')
+ book=Workbook()
+ sheet=book.active
+ sheet.title='项目BOM'
+ book.properties.description=f'{p.name} / {src.name} / SHA-256 {sha}'
+ sheet.freeze_panes='C2'
+ sheet.sheet_view.showGridLines=False
+ sheet.row_dimensions[1].height=26
+ for i,row in enumerate(rows,1):
+  for j,value in enumerate(row,1):
+   check(len(value)<=32767,f'第 {i} 行第 {j} 列超过 Excel 单元格限制')
+   cell=sheet.cell(i,j,value)
+   cell.data_type='s'
+   if i>1 and j in (8,16,18,19) and re.fullmatch(r'(?:0|[1-9][0-9]*)(?:[.][0-9]+)?',value) and len(value)<=15:
+    cell.value=float(value)
+    cell.data_type='n'
+   if i==1:
+    sheet.column_dimensions[get_column_letter(j)].width=32 if j in (4,6,7,21,22,23,24) else 17
+    cell.font=Font(bold=True,color='FFFFFF')
+    cell.fill=PatternFill('solid',fgColor='174765')
+   elif i%2==0:cell.fill=PatternFill('solid',fgColor='EAF3F6')
+   cell.alignment=Alignment(vertical='center',wrap_text=True)
+ sheet.auto_filter.ref=sheet.dimensions
+ buf=io.BytesIO()
+ book.save(buf)
+ check(digest(src)==sha,'主表已变化，请重新导出')
+ with dest.open('xb') as f:f.write(buf.getvalue())
+ print(dest,'来源 SHA-256',sha)
+
 def stage(p,phase,create):
  if not phase:return
  if create:check_project_write(p)
@@ -336,6 +394,7 @@ def stage(p,phase,create):
   check(path.is_dir(),path)
  notes={'架构':'设计决策','选型':'元器件选型','实测':'测试记录','复盘':'项目复盘'}
  if phase=='选型':
+  project_bom(p,create)
   table=p/materials/catalog
   if create and not table.exists():put(table,columns)
   audit_resources(table.parent,{})
@@ -522,13 +581,16 @@ if __name__=='__main__':
  parser.add_argument('--phase',default='')
  parser.add_argument('action');parser.add_argument('--name',default='');parser.add_argument('--approval',default='')
  a=parser.parse_args()
- if a.action.startswith('New-') or a.action in ['Test-ProjectStructure','Initialize-Stage']:
+ if a.action.startswith('New-') or a.action in ['Test-ProjectStructure','Initialize-Stage','Export-BOM']:
   n=a.name
   check(re.fullmatch(r'[\w\u4e00-\u9fff][\w .\-+]{0,79}',n) and n==n.rstrip('. ') and not getattr(os.path,'isreserved',lambda x:Path(x).is_reserved())(n) and not n.startswith(('00-','99-')),'非法或保留项目名')
   if a.action in ['Test-ProjectStructure','Initialize-Stage']:
    p=projects/n if (projects/n).exists() else pre/n
    inspect(p)
    stage(p,a.phase,a.action=='Initialize-Stage')
+  elif a.action=='Export-BOM':
+   inspect(projects/n)
+   export_bom(projects/n)
   elif a.action=="New-Revision":revise(projects/n,a)
   else:setup(n,a.approval,a.action=='New-HardwareProject',a.baseline)
  elif a.action in ['Sync-LcedaDocs','Get-LcedaEnvironment']:environment(a.action=='Sync-LcedaDocs')

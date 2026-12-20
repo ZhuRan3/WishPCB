@@ -189,7 +189,31 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  for record in (target/extras[-1],next(target.rglob('测试记录.md'))):
   body=record.read_text(encoding='utf8')
   assert all(x in body for x in ('B02-006','V01–V10','证据位置','适用范围','恢复条件'))
+ import csv,hashlib
+ master=target/'03-元器件与资料/BOM/项目BOM.csv'
+ excel=master.with_suffix('.xlsx')
+ assert not excel.exists()
+ with master.open(encoding='utf-8-sig') as f:columns=next(csv.reader(f))
+ assert len(columns)==len(set(columns))==24
+ row={'完整型号':'001234567890123456','位号':'R1,R2','数量':'2','备注':'=1+1','参考单价':'0.25'}
+ with master.open('a',encoding='utf8',newline='') as f:csv.DictWriter(f,fieldnames=columns).writerow(row)
+ saved_csv=master.read_bytes()
  test('Initialize-Stage',*ns,'-Phase','选型')
+ assert master.read_bytes()==saved_csv
+ try:import openpyxl
+ except ImportError:print('缺 openpyxl，跳过可选导出测试')
+ else:
+  cmd=['python','-X','utf8',str(b/A/'workspace.py'),'Export-BOM','--name',ns[1]]
+  sp.run(cmd,check=True)
+  wb=openpyxl.load_workbook(excel)
+  ws=wb.active
+  assert ws['D2'].value==row['完整型号'] and ws['G2'].value=='R1,R2'
+  assert ws['X2'].data_type=='s' and ws['X2'].value=='=1+1' and ws['P2'].value==0.25
+  assert hashlib.sha256(saved_csv).hexdigest() in wb.properties.description
+  wb.close()
+  before=excel.read_bytes()
+  assert sp.run(cmd,capture_output=True).returncode and excel.read_bytes()==before
+  assert master.read_bytes()==saved_csv
  test('Test-ProjectStructure',*ns,'-Phase','选型')
  assert all('保留预研数据' in (target/f).read_text(encoding='utf8') for f in extras)
  src=target/'04-EDA工程/工程源文件/模拟.eprj3'
