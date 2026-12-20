@@ -96,6 +96,8 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  assert all('保留预研数据' in (target/f).read_text(encoding='utf8') for f in extras)
  issue=(target/'06-检查与测试/问题清单.md').read_text(encoding='utf8')
  assert all(x in issue for x in ('B02-008','F01–F08','CF1–CF4','R0–R4','操作权限','恢复条件','下游复检证据'))
+ note_text=(target/'03-元器件与资料/数据手册/数据手册阅读笔记.md').read_text(encoding='utf8')
+ assert all(x in note_text for x in ('B05-001','SEL','完整订货号','适用工况','保留预研数据'))
  def check_requirements(folder):
   req=(folder/'01-需求与讨论/需求清单.md').read_text(encoding='utf8')
   assert all(x in req for x in ('用户原话','标准化需求','U01–U08','Agent 推断','核实依据','验收条件'))
