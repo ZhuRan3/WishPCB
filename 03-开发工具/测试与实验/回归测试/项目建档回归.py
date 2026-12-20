@@ -99,6 +99,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  note_text=(target/'03-元器件与资料/数据手册/数据手册阅读笔记.md').read_text(encoding='utf8')
  assert all(x in note_text for x in ('B05-001','SEL','完整订货号','适用工况','保留预研数据'))
  assert all(x in note_text for x in ('B05-002','DS01–DS15','原名、符号与中文含义','曲线估读','自行计算或推断'))
+ assert all(x in note_text for x in ('B05-003','VIS01–VIS08','原厂文件名','PDF 实际页码','印刷页码','未看原图','已查看，待核实'))
  parameter_table=[line for line in note_text.splitlines() if line.startswith('|')]
  assert len(parameter_table)>=2 and all(line.count('|')==7 for line in parameter_table[:2])
  def check_requirements(folder):
