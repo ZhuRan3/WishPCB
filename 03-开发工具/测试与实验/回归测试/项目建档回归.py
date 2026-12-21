@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  (b/'Architecture.md').write_text('# 模拟地图',encoding='utf8')
  (b/'项目索引.md').write_text('# 隔离索引\n\n|项目|位置|状态|永久编号|历史名称|硬件版本|产品系列|来源项目编号|\n|---|---|---|---|---|---|---|---|\n',encoding='utf8')
  (b/P/'00-想法与预研').mkdir(parents=True)
- for n in ['README.md','AGENTS.md','01-管理与规范/规则与文档索引.md','01-管理与规范/文档维护规范.md','03-开发工具/Skill管理与索引.md','.agents/skills/hardware-workspace/SKILL.md']:
+ for n in ['README.md','AGENTS.md','01-管理与规范/规则与文档索引.md','01-管理与规范/文档维护规范.md','01-管理与规范/原理图设计规范.md','03-开发工具/Skill管理与索引.md','.agents/skills/hardware-workspace/SKILL.md']:
   (b/n).parent.mkdir(exist_ok=True,parents=True)
   (b/n).write_text('# 入口',encoding='utf8')
  def test(cmd,*args,fail=False):
@@ -334,6 +334,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   if note=='元器件选型':
    assert all(x in content for x in ('B06-012','双向追溯','单项结论','局部范围','G4 整体结论','原理图设计输入'))
    assert all(x in content for x in ('B04-007','SR01–SR10','可继续工作','暂停范围','恢复条件','G4 联合审查'))
+   assert all(x in content for x in ('B07-004','资源版本','三重一致性','实例回读'))
    assert all(x in content for x in ('B04-003','装配配置','BOM 位号','EDA 器件标识','符号引脚','焊盘映射','验证状态'))
    assert all(x in content for x in ('B04-002','SEL1–SEL4','位号和数量','特殊位号','升级原因'))
    assert all(x in content for x in ('B04-001','立创商城','需求量与可购量','嘉立创贴片','基础库或扩展库','用户决定依据'))
