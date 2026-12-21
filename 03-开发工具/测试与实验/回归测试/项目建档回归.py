@@ -331,6 +331,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert 'AGENT-006.2' in content and field in content
   assert all(x in content for x in ('B03-001','G3','G4','预选','REQ'))
   if note=='元器件选型':
+   assert all(x in content for x in ('B06-012','双向追溯','单项结论','局部范围','G4 整体结论','原理图设计输入'))
    assert all(x in content for x in ('B04-007','SR01–SR10','可继续工作','暂停范围','恢复条件','G4 联合审查'))
    assert all(x in content for x in ('B04-003','装配配置','BOM 位号','EDA 器件标识','符号引脚','焊盘映射','验证状态'))
    assert all(x in content for x in ('B04-002','SEL1–SEL4','位号和数量','特殊位号','升级原因'))
