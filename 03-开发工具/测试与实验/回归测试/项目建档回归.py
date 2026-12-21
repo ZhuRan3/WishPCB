@@ -164,6 +164,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert all(x in section for x in ('B06-002','位号','网络名称'))
   assert all(x in section for x in ('B06-003','计算等级','实际选值复算','变更后重算'))
   assert all(x in section for x in ('B06-008','能量路径','器件实际工况','安全状态','恢复条件'))
+  assert all(x in section for x in ('B07-002','原理图页面地图','规划与实际','跨页网络与对端页','不按页建档'))
   assert not (path.parent/'04-电路设计').exists()
   modes=text.split('## 07 工作模式')[1].split('## 08')[0]
   assert all(x in modes for x in ('B03-009','ST01–ST08','进入条件','供电','关键引脚','预期行为','退出条件','异常风险及验证方法','固件接管'))
