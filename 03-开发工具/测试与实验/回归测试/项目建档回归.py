@@ -102,6 +102,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  assert all(x in note_text for x in ('B05-003','VIS01–VIS08','原厂文件名','PDF 实际页码','印刷页码','未看原图','已查看，待核实'))
  assert all(x in note_text for x in ('B05-004','REF01–REF06','页码与图号','关联 MOD','设计意图','沿用项','修改项','复算依据','待验证事项'))
  assert all(x in note_text for x in ('B05-005','双方原值','适用范围','采用与排除理由','补证办法','冻结依据'))
+ assert all(x in note_text for x in ('B05-006','DC01–DC08','强制要求','推荐要求','参考信息','待核实','回查节点','工程位置与版本','ISSUE 或待办'))
  parameter_table=[line for line in note_text.splitlines() if line.startswith('|')]
  assert len(parameter_table)>=2 and all(line.count('|')==7 for line in parameter_table[:2])
  def check_requirements(folder):
