@@ -162,6 +162,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   section=text.split('## 06 功能模块')[1].split('## 07')[0]
   assert all(x in section for x in ('B03-005','合并同类项','不按模块建目录','MOD','REQ'))
   assert all(x in section for x in ('B06-002','位号','网络名称'))
+  assert all(x in section for x in ('B07-008','关键注释所在页及区域','双向复核图纸与依据'))
   assert all(x in section for x in ('B06-003','计算等级','实际选值复算','变更后重算'))
   assert all(x in section for x in ('B06-008','能量路径','器件实际工况','安全状态','恢复条件'))
   assert all(x in section for x in ('B07-002','原理图页面地图','规划与实际','跨页网络与对端页','不按页建档'))
