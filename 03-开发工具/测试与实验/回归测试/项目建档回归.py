@@ -167,6 +167,8 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   modes=text.split('## 07 工作模式')[1].split('## 08')[0]
   assert all(x in modes for x in ('B03-009','ST01–ST08','进入条件','供电','关键引脚','预期行为','退出条件','异常风险及验证方法','固件接管'))
   assert not (path.parent/'01-系统架构/工作模式与状态.md').exists()
+  power=text.split('## 08 电源架构')[1].split('## 09')[0]
+  assert all(x in power for x in ('B03-006','B06-004','逐状态','回流路径','保护动作','故障恢复','验证判据'))
   interfaces=text.split('## 10 接口架构')[1].split('## 11')[0]
   assert 'B03-007' in interfaces and 'IF01–IF10' in interfaces
   assert text.count('|信号名称|所属模块|连接对象|引脚分配|信号方向|电气属性|通信协议|资源占用|状态与依据|')==1
