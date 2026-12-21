@@ -169,6 +169,10 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert not (path.parent/'01-系统架构/工作模式与状态.md').exists()
   power=text.split('## 08 电源架构')[1].split('## 09')[0]
   assert all(x in power for x in ('B03-006','B06-004','逐状态','回流路径','保护动作','故障恢复','验证判据'))
+  analog=text.split('## 09 信号与数据流')[1].split('## 10')[0]
+  budgets=text.split('## 13 关键预算')[1].split('## 14')[0]
+  assert all(x in analog for x in ('B06-007','输入输出','传递关系'))
+  assert all(x in budgets for x in ('B06-007','误差预算','校准条件','验收余量'))
   interfaces=text.split('## 10 接口架构')[1].split('## 11')[0]
   assert 'B03-007' in interfaces and 'IF01–IF10' in interfaces
   assert all(x in interfaces for x in ('B06-005','同一映射','启动限制','固件接管','首次烧录','异常恢复'))
