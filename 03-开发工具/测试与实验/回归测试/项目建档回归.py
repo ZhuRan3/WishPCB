@@ -174,6 +174,8 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   budgets=text.split('## 13 关键预算')[1].split('## 14')[0]
   assert all(x in analog for x in ('B06-007','输入输出','传递关系'))
   assert all(x in budgets for x in ('B06-007','误差预算','校准条件','验收余量'))
+  risks=text.split('## 16 风险与可行性')[1].split('## 17')[0]
+  assert all(x in risks for x in ('B06-009','干扰源','耦合路径','敏感对象','抑制措施','PCB 约束','整改复验'))
   interfaces=text.split('## 10 接口架构')[1].split('## 11')[0]
   assert 'B03-007' in interfaces and 'IF01–IF10' in interfaces
   assert all(x in interfaces for x in ('B06-005','同一映射','启动限制','固件接管','首次烧录','异常恢复'))
