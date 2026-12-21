@@ -177,6 +177,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert all(x in budgets for x in ('B06-010','最不利工况','降额依据','剩余余量','换料或工况变化后复算'))
   risks=text.split('## 16 风险与可行性')[1].split('## 17')[0]
   assert all(x in risks for x in ('B06-009','干扰源','耦合路径','敏感对象','抑制措施','PCB 约束','整改复验'))
+  assert all(x in risks for x in ('B06-011','验证方法','证据缺口','模型边界','复现材料','待实测事项'))
   interfaces=text.split('## 10 接口架构')[1].split('## 11')[0]
   assert 'B03-007' in interfaces and 'IF01–IF10' in interfaces
   assert all(x in interfaces for x in ('B06-005','同一映射','启动限制','固件接管','首次烧录','异常恢复'))
