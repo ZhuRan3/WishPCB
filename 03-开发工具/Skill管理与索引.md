@@ -9,7 +9,7 @@ V1.0.0 · 试运行。每次进入任务先查 S01，S04 贯穿过程。依赖�
 |S03|[项目初始化](../.agents/skills/hardware-project-init/SKILL.md)|按项目名或代号建立核心预研档案、按需扩展资料、正式立项、导入初始基线、将预研资料转入产品目录。|
 |S04|[记录与归档](../.agents/skills/hardware-project-records/SKILL.md)|记录硬件项目对话、变更、决策，恢复进度、阶段归档与项目收尾。|
 |S05|[元器件选型](../.agents/skills/hardware-component-selection/SKILL.md)|芯片、阻容与接口选型，按 B04-006 分级协作，按 B04-005 缺货或用户要求时再找替代料。按 B04-002 分级核查，按 B04-001 在技术合格后优先立创商城，分查贴片并按 B04-003、004 同步 CSV 主表并核对工程与 BOM。按 B04-007 联动 S06 分模块审查。|
-|S06|[数据手册分析](../.agents/skills/hardware-datasheet-review/SKILL.md)|按 B05-001 至 004 分级取材、结构化阅读、复核关键原图及参考设计适用性，讲解设计影响。|
+|S06|[数据手册分析](../.agents/skills/hardware-datasheet-review/SKILL.md)|按 B05-001 至 005 分级取材、结构化阅读、复核原图与参考设计，核实版本冲突并讲解设计影响。|
 |S07|[嘉立创EDA命令行](../.agents/skills/lceda-cli/SKILL.md)|调用 lceda-pro，发现命令和扩展API，连接、修改、验证和导出嘉立创专业版工程。|
 |S08|[硬件设计审查](../.agents/skills/hardware-design-review/SKILL.md)|原理图、PCB、生产资料及工程变更审查，核对验证证据。|
 |S09|[硬件系统架构设计](../.agents/skills/hardware-system-design/SKILL.md)|试运行。架构初稿、模块与预算、系统变更影响分析及 G3 审查。|
