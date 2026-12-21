@@ -171,6 +171,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert all(x in power for x in ('B03-006','B06-004','逐状态','回流路径','保护动作','故障恢复','验证判据'))
   interfaces=text.split('## 10 接口架构')[1].split('## 11')[0]
   assert 'B03-007' in interfaces and 'IF01–IF10' in interfaces
+  assert all(x in interfaces for x in ('B06-005','同一映射','启动限制','固件接管','首次烧录','异常恢复'))
   assert text.count('|信号名称|所属模块|连接对象|引脚分配|信号方向|电气属性|通信协议|资源占用|状态与依据|')==1
   assert not (path.parent/'03-接口与资源').exists()
   names='架构身份 产品定位 架构设计目标 系统总体方案 系统框图 功能模块 工作模式 电源架构 信号与数据流 接口架构 硬件资源 关键器件 关键预算 硬件与固件协作 结构与制造约束 风险与可行性 架构决策与演进 专项资料导航'.split()
