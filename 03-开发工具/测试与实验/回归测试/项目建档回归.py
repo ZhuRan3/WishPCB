@@ -177,6 +177,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   power=text.split('## 08 电源架构')[1].split('## 09')[0]
   assert all(x in power for x in ('B03-006','B06-004','逐状态','回流路径','保护动作','故障恢复','验证判据'))
   assert all(x in power for x in ('B07-007','参考地','使能条件','电源树与供电引脚','PCB 约束'))
+  assert all(x in power for x in ('B08-008','原厂布局依据','供电引脚与去耦器件','G6 回路规划','G7 实际路径'))
   analog=text.split('## 09 信号与数据流')[1].split('## 10')[0]
   budgets=text.split('## 13 关键预算')[1].split('## 14')[0]
   assert all(x in analog for x in ('B06-007','输入输出','传递关系'))
