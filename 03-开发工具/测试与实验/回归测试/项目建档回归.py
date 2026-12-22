@@ -183,6 +183,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   analog=text.split('## 09 信号与数据流')[1].split('## 10')[0]
   budgets=text.split('## 13 关键预算')[1].split('## 14')[0]
   assert all(x in analog for x in ('B06-007','输入输出','传递关系'))
+  assert all(x in analog for x in ('B08-010','干扰源','耦合路径','敏感对象','接地依据','G6 布局','G7 实现','待实测项'))
   assert all(x in budgets for x in ('B06-007','误差预算','校准条件','验收余量'))
   assert all(x in budgets for x in ('B06-010','最不利工况','降额依据','剩余余量','换料或工况变化后复算'))
   pcb=text.split('## 15 结构与制造约束')[1].split('## 16')[0]
