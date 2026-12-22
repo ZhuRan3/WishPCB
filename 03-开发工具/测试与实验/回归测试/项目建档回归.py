@@ -186,6 +186,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert all(x in analog for x in ('B08-010','干扰源','耦合路径','敏感对象','接地依据','G6 布局','G7 实现','待实测项'))
   assert all(x in budgets for x in ('B06-007','误差预算','校准条件','验收余量'))
   assert all(x in budgets for x in ('B06-010','最不利工况','降额依据','剩余余量','换料或工况变化后复算'))
+  assert all(x in budgets for x in ('B08-013','分段电流预算','G6 线宽与过孔依据','G7 供电与回流路径回读','瓶颈','压降与温升复算','剩余裕量','待实测项'))
   pcb=text.split('## 15 结构与制造约束')[1].split('## 16')[0]
   assert all(x in pcb for x in ('B08-001','PCB 硬性约束','关键布局取舍','G6/G7 预览证据'))
   assert all(x in pcb for x in ('B08-003','机械基准','定位基准','容差来源','EDA 转换','尺寸复验'))
