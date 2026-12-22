@@ -181,6 +181,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert all(x in power for x in ('B08-014','接地架构','隔离边界','G6 参考平面','G7 铺铜后连通性','工程回读','路径推断','仿真和实测'))
   controls=text.split('## 10 接口架构')[1].split('## 11')[0]
   assert all(x in controls for x in ('B08-009','主控类型','时钟来源与端点','适用原厂依据','G6 布局约束','G7 实际路径','待实测项'))
+  assert all(x in controls for x in ('B08-015','工作模式','差分对与匹配组','约束来源','G6 目标阻抗及容差','叠层与时序预算','G7 几何回读','延迟复核','估算条件'))
   analog=text.split('## 09 信号与数据流')[1].split('## 10')[0]
   budgets=text.split('## 13 关键预算')[1].split('## 14')[0]
   assert all(x in analog for x in ('B06-007','输入输出','传递关系'))
