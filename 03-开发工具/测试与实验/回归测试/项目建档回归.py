@@ -50,6 +50,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  def check_task_audit(folder):
   status_text=(folder/'项目状态.md').read_text(encoding='utf8')
   assert status_text.count('## 任务记录与审计')==1
+  assert all(x in status_text for x in ('B07-012','有效工程路径','最近有效快照','检查结论','未解决问题'))
   assert all(x in status_text for x in ('AGENT-006.7','指定写入者','落档回执','任务结果','审计结论','补正与复核'))
  def check_definition(folder):
   doc=(folder/'01-需求与讨论/产品最小定义.md').read_text(encoding='utf8')
@@ -205,8 +206,27 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  assert legacy.read_text(encoding='utf8')=='历史预算' and duplicate.read_text(encoding='utf8')=='另一份预算'
  duplicate.unlink()
  duplicate.parent.rmdir()
+ # B07-012 只在产出时初始化，原理图阶段即可独立存放 ERC。
+ test('Initialize-Stage',*ns,'-Phase','原理图')
+ assert (target/'04-EDA工程/工程源文件').is_dir()
+ outputs={'原理图导出':'04-EDA工程/原理图导出','CLI脚本':'05-开发过程/CLI脚本','执行日志':'05-开发过程/执行日志','原理图检查':'06-检查与测试/原理图检查','ERC与DRC':'06-检查与测试/ERC与DRC'}
+ assert not any((target/x).exists() for x in outputs.values())
+ test('Test-ProjectStructure',*ns,'-Phase','ERC与DRC',fail=True)
+ assert not (target/outputs['ERC与DRC']).exists()
+ test('Initialize-Stage',*ns,'-Phase','ERC与DRC')
+ assert (target/outputs['ERC与DRC']).is_dir()
+ assert not (target/'04-EDA工程/PCB导出').exists()
+ test('Initialize-Stage','-Name','直接立项','-Phase','PCB')
+ assert not (direct_base.parent/outputs['ERC与DRC']).exists()
  for phase in '架构 选型 原理图 PCB 交付 实测 复盘 固件 结构'.split():
   sp.run(['python','-X','utf8',str(b/A/'workspace.py'),'Initialize-Stage','--name',ns[1],'--phase',phase],check=True)
+ for phase,rel in outputs.items():
+  test('Initialize-Stage',*ns,'-Phase',phase)
+  marker=target/rel/'已有记录.md'
+  marker.write_text('保留',encoding='utf8')
+  test('Initialize-Stage',*ns,'-Phase',phase)
+  test('Test-ProjectStructure',*ns,'-Phase',phase)
+  assert marker.read_text(encoding='utf8')=='保留'
  check_overview(overview)
  assert '02-电源设计/功耗预算.md' in overview.read_text(encoding='utf8')
  budget=(overview.parent/'02-电源设计/功耗预算.md').read_text(encoding='utf8')
