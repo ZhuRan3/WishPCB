@@ -178,6 +178,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert all(x in power for x in ('B03-006','B06-004','逐状态','回流路径','保护动作','故障恢复','验证判据'))
   assert all(x in power for x in ('B07-007','参考地','使能条件','电源树与供电引脚','PCB 约束'))
   assert all(x in power for x in ('B08-008','原厂布局依据','供电引脚与去耦器件','G6 回路规划','G7 实际路径'))
+  assert all(x in power for x in ('B08-014','接地架构','隔离边界','G6 参考平面','G7 铺铜后连通性','工程回读','路径推断','仿真和实测'))
   controls=text.split('## 10 接口架构')[1].split('## 11')[0]
   assert all(x in controls for x in ('B08-009','主控类型','时钟来源与端点','适用原厂依据','G6 布局约束','G7 实际路径','待实测项'))
   analog=text.split('## 09 信号与数据流')[1].split('## 10')[0]
