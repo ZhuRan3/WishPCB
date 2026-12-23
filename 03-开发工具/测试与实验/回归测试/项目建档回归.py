@@ -135,6 +135,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert '未定义、已定义、待验证、验证中、通过、未通过' in req
   assert all(x in req for x in ('B02-005','父需求','新旧 REQ','废弃不复用'))
   assert all(x in req for x in ('B10-001','设计依据与实现定位','当前版本适用性','未覆盖项及补证节点'))
+  assert all(x in req for x in ('B10-002','验证深度 VD 及依据','工具与仪器','风险与停止条件','责任人','证据预留位置','复验触发条件','需提前落实的设计约束'))
   assert not any(line.startswith('## REQ-') and line[7:8].isdigit() for line in req.splitlines())
   changes=(folder/'01-需求与讨论/需求变更记录.md').read_text(encoding='utf8')
   assert 'B02-005' in changes and '受影响的 REQ' in changes
@@ -282,6 +283,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
    assert all(x in body for x in ('B08-020','测点编号','参考域','探测影响','停止条件','恢复后复验'))
    assert all(x in body for x in ('B09-007','CLI-V1 至 CLI-V5','预期与实际差异','受保护对象','持久化依据','执行状态','补证方法'))
    assert all(x in body for x in ('B10-001','实现对象及对应结果','各自覆盖边界','证据适用性与复验结果'))
+   assert all(x in body for x in ('B10-002','实际验证深度','与计划的差异及影响','未满足条件和补证安排'))
  import csv,hashlib
  master=target/'03-元器件与资料/BOM/项目BOM.csv'
  excel=master.with_suffix('.xlsx')
