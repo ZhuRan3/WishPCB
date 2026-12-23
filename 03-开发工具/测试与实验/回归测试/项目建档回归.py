@@ -100,6 +100,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  issue=(target/'06-检查与测试/问题清单.md').read_text(encoding='utf8')
  assert all(x in issue for x in ('B07-011','位号与网络','ERC 前后结果','复核独立性'))
  assert all(x in issue for x in ('B02-008','F01–F08','CF1–CF4','R0–R4','操作权限','恢复条件','下游复检证据'))
+ assert all(x in issue for x in ('B08-022','DRC 原始报告','工程与规则版本','关联条目与根因','前后差异及新增问题','停止原因与恢复条件','批准例外和未覆盖项证据'))
  note_text=(target/'03-元器件与资料/数据手册/数据手册阅读笔记.md').read_text(encoding='utf8')
  assert all(x in note_text for x in ('B05-001','SEL','完整订货号','适用工况','保留预研数据'))
  assert all(x in note_text for x in ('B05-002','DS01–DS15','原名、符号与中文含义','曲线估读','自行计算或推断'))
