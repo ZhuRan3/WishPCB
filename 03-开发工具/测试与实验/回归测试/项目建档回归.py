@@ -143,6 +143,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert 'B02-005' in changes and '受影响的 REQ' in changes
   assert all(x in changes for x in ('B02-007','C0','C1','C2','C3','C4','I01–I12','授权范围','适用性','复验判据','审计与关闭','初始基线追溯'))
   assert all(x in changes for x in ('B10-003','依赖路径','受影响证据与判据','可沿用范围及理由','必要复验与替代证据'))
+  assert all(x in changes for x in ('B10-005','受影响的交叉关系','目标配置','权威来源与冲突','需同步的对象及复核位置'))
  check_requirements(target)
  assert (target/review).read_text(encoding='utf8')==text
  assert '转打样前恢复制造审查' in frozen.decode('utf8')
@@ -288,6 +289,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
    assert all(x in body for x in ('B10-001','实现对象及对应结果','各自覆盖边界','证据适用性与复验结果'))
    assert all(x in body for x in ('B10-002','实际验证深度','与计划的差异及影响','未满足条件和补证安排'))
    assert all(x in body for x in ('B10-003','来源项目与版本','原始证据定位','目标修订与判据','差异及适用性结论','可用与排除范围'))
+   assert all(x in body for x in ('B10-005','比对双方及修订','配置与比较范围','预期和实际差异','批准依据','未解释项及阻断','修正后复核证据'))
  import csv,hashlib
  master=target/'03-元器件与资料/BOM/项目BOM.csv'
  excel=master.with_suffix('.xlsx')
