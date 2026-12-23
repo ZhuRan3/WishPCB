@@ -136,10 +136,12 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert all(x in req for x in ('B02-005','父需求','新旧 REQ','废弃不复用'))
   assert all(x in req for x in ('B10-001','设计依据与实现定位','当前版本适用性','未覆盖项及补证节点'))
   assert all(x in req for x in ('B10-002','验证深度 VD 及依据','工具与仪器','风险与停止条件','责任人','证据预留位置','复验触发条件','需提前落实的设计约束'))
+  assert all(x in req for x in ('B10-003','当前版本适用性','可用范围'))
   assert not any(line.startswith('## REQ-') and line[7:8].isdigit() for line in req.splitlines())
   changes=(folder/'01-需求与讨论/需求变更记录.md').read_text(encoding='utf8')
   assert 'B02-005' in changes and '受影响的 REQ' in changes
   assert all(x in changes for x in ('B02-007','C0','C1','C2','C3','C4','I01–I12','授权范围','适用性','复验判据','审计与关闭','初始基线追溯'))
+  assert all(x in changes for x in ('B10-003','依赖路径','受影响证据与判据','可沿用范围及理由','必要复验与替代证据'))
  check_requirements(target)
  assert (target/review).read_text(encoding='utf8')==text
  assert '转打样前恢复制造审查' in frozen.decode('utf8')
@@ -284,6 +286,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
    assert all(x in body for x in ('B09-007','CLI-V1 至 CLI-V5','预期与实际差异','受保护对象','持久化依据','执行状态','补证方法'))
    assert all(x in body for x in ('B10-001','实现对象及对应结果','各自覆盖边界','证据适用性与复验结果'))
    assert all(x in body for x in ('B10-002','实际验证深度','与计划的差异及影响','未满足条件和补证安排'))
+   assert all(x in body for x in ('B10-003','来源项目与版本','原始证据定位','目标修订与判据','差异及适用性结论','可用与排除范围'))
  import csv,hashlib
  master=target/'03-元器件与资料/BOM/项目BOM.csv'
  excel=master.with_suffix('.xlsx')
