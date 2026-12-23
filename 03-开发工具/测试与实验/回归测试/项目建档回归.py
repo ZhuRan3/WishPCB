@@ -51,6 +51,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   status_text=(folder/'项目状态.md').read_text(encoding='utf8')
   assert status_text.count('## 任务记录与审计')==1
   assert all(x in status_text for x in ('B08-002','同步前基线','预期与实际差异','受保护对象复核','待复验约束'))
+  assert all(x in status_text for x in ('B09-004','工程与会话来源','目标文档和对象','可见性及窗口去留','工程写入者','在途命令','保存与持久化','恢复基线','接手者','恢复后重新核验'))
   assert all(x in status_text for x in ('B08-024','PCB 设计完成','G7 设计验收','G8 生产文件发布','实物验证','G7 整体结论','交接基线','待验 TEST','责任人','复验节点'))
   assert all(x in status_text for x in ('B07-013','G5 整体结论','PCB 输入基线 Rev','PCB 同步状态','差异证据'))
   assert all(x in status_text for x in ('B07-012','有效工程路径','最近有效快照','检查结论','未解决问题'))
