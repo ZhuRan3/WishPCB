@@ -62,3 +62,5 @@
 2026-12-23 · B09-003 主控自检。4.1.128.eafc08c8，ENV1、ENV2 search 及 doc 帮助通过。按 CLI 指南复跑静态搜索、类与方法查询，三次退出码 0、ok=true、logs 为空。唯一匹配 DMT_SelectControl，callPath=dmt_SelectControl，getCurrentDocumentInfo 为 beta、异步、无参数，返回类型文档为 IDMT_EditorDocumentItem。未调用该方法或执行示例，未验证真实工程和技能自动路由。20 项编号、ENV4、S17 隔离回归及 L4 通过。
 
 2026-12-23 · B09-004 主控自检。20 项、六层身份、七处接入、L4、S17 隔离审计、调度恢复 74 项与建档回归通过。ENV1、ENV2 session 在 4.1.128.eafc08c8 返回活动会话 0。未进行真实窗口操作、多工程切换或多 Agent 联测。
+
+2026-12-23 · B09-005 主控自检。OP0–OP4、20 项示例及授权边界文本核对，隔离建档、调度与恢复 74 项、S17 审计回归和 L4 通过。未实测跨会话授权判断或真实工程执行。
