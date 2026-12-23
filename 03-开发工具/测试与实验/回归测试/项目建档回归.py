@@ -202,6 +202,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert all(x in pcb for x in ('B08-012','网络分类与优先级','布线层与通道','受保护对象','G6 放行范围','G7 复验证据','实际回读','偏差与修正'))
   assert all(x in pcb for x in ('B08-017','G6 铜区用途与网络','过孔工艺','禁布对象与层面','G7 重铺前后差异','有效铜区及连通性证据','待核项'))
   assert all(x in pcb for x in ('B08-019','板卡身份与硬件版本','G6 丝印优先级','阅读方向','G7 双面预览','位号核对','G8 制造文件复核','已确认素材'))
+  assert all(x in pcb for x in ('B08-020','G6 测试点规划','测量参考与探测影响','G7 装配可达性','故障隔离与恢复路径','TEST'))
   risks=text.split('## 16 风险与可行性')[1].split('## 17')[0]
   assert all(x in risks for x in ('B06-009','干扰源','耦合路径','敏感对象','抑制措施','PCB 约束','整改复验'))
   assert all(x in risks for x in ('B06-011','验证方法','证据缺口','模型边界','复现材料','待实测事项'))
@@ -261,6 +262,8 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  for record in (target/extras[-1],next(target.rglob('测试记录.md'))):
   body=record.read_text(encoding='utf8')
   assert all(x in body for x in ('B02-006','V01–V10','证据位置','适用范围','恢复条件'))
+  if record.name=='测试记录.md':
+   assert all(x in body for x in ('B08-020','测点编号','参考域','探测影响','停止条件','恢复后复验'))
  import csv,hashlib
  master=target/'03-元器件与资料/BOM/项目BOM.csv'
  excel=master.with_suffix('.xlsx')
