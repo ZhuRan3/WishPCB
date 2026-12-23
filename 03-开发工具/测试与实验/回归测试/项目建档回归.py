@@ -113,6 +113,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  assert all(x in issue for x in ('B09-007','批次及执行状态','在途操作','已确认变化','未知范围','停止与恢复条件'))
  assert all(x in issue for x in ('B09-008','现场保护','恢复级别及依据','已尝试动作与新增证据','重试上限和停止原因','恢复前后差异与剩余风险'))
  assert all(x in issue for x in ('B09-014','轮次与批次','根因及最小修正','同口径前后指标','新增与复发问题','候选取舍','预算消耗','停止依据与复验链接'))
+ assert all(x in issue for x in ('B10-004','发现时间及时区','关联 REQ','预期结果与实际结果','状态历史','新发现、分析中、待决策、待修正、修正中、待复验、已关闭、已重开','根因分析','关闭依据与范围','重复项主 ISSUE','重开时间与触发证据'))
  note_text=(target/'03-元器件与资料/数据手册/数据手册阅读笔记.md').read_text(encoding='utf8')
  assert all(x in note_text for x in ('B05-001','SEL','完整订货号','适用工况','保留预研数据'))
  assert all(x in note_text for x in ('B05-002','DS01–DS15','原名、符号与中文含义','曲线估读','自行计算或推断'))
