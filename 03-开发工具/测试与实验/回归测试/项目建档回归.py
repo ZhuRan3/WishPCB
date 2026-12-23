@@ -203,6 +203,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert all(x in pcb for x in ('B08-017','G6 铜区用途与网络','过孔工艺','禁布对象与层面','G7 重铺前后差异','有效铜区及连通性证据','待核项'))
   assert all(x in pcb for x in ('B08-019','板卡身份与硬件版本','G6 丝印优先级','阅读方向','G7 双面预览','位号核对','G8 制造文件复核','已确认素材'))
   assert all(x in pcb for x in ('B08-020','G6 测试点规划','测量参考与探测影响','G7 装配可达性','故障隔离与恢复路径','TEST'))
+  assert all(x in pcb for x in ('B08-021','板厂与装配配置','能力来源及查询日期','G6 工艺与成本取舍','G7 DFM/DFA 复核','G8 同版制造文件交叉核对','BOM 主表'))
   risks=text.split('## 16 风险与可行性')[1].split('## 17')[0]
   assert all(x in risks for x in ('B06-009','干扰源','耦合路径','敏感对象','抑制措施','PCB 约束','整改复验'))
   assert all(x in risks for x in ('B06-011','验证方法','证据缺口','模型边界','复现材料','待实测事项'))
