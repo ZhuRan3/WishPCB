@@ -58,3 +58,5 @@
 2026-12-23 · B09-001 v1 主控自检。六层职责、六步流程、8 个入口同源与 S07/S17 名称核对通过。L4、隔离审计、任务调度与恢复 74 项、项目建档回归通过。未验证真实会话技能触发、CLI 调用或工程写入。
 
 2026-12-23 · B09-002 S07 主控自检。Get-LcedaEnvironment.ps1 ENV1、ENV2 三类探测及无参数、ENV3 通过。安装文件 4.1.128 对应 CLI 4.1.128.eafc08c8，三份文档哈希匹配，搜索、静态 API 目录及会话列表可读，活动会话 0。ENV4 临时样例验证构建分离、重复同步、主版本冲突、哈希漂移、路径冲突、异常 JSON 及探测边界。审计、调度恢复 74 项及建档回归通过。未测试真实工程读写、GUI、无界面执行、DRC 和导出。
+
+2026-12-23 · B09-003 主控自检。4.1.128.eafc08c8，ENV1、ENV2 search 及 doc 帮助通过。按 CLI 指南复跑静态搜索、类与方法查询，三次退出码 0、ok=true、logs 为空。唯一匹配 DMT_SelectControl，callPath=dmt_SelectControl，getCurrentDocumentInfo 为 beta、异步、无参数，返回类型文档为 IDMT_EditorDocumentItem。未调用该方法或执行示例，未验证真实工程和技能自动路由。20 项编号、ENV4、S17 隔离回归及 L4 通过。

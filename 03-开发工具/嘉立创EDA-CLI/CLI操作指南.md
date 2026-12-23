@@ -1,6 +1,6 @@
 # CLI操作指南
 
-先读 [B09-001 至 B09-002](../../01-管理与规范/嘉立创EDA-CLI操作规范.md) 核对职责、授权及证据位置。本指南维护命令用法，按当前版本和任务范围执行下列适用步骤。
+先读 [B09-001 至 B09-003](../../01-管理与规范/嘉立创EDA-CLI操作规范.md) 核对职责、授权及证据位置。本指南维护命令用法，按当前版本和任务范围执行下列适用步骤。
 
 1. 读[官方索引](../../02-官方与参考资料/嘉立创EDA专业版/官方文档索引.md)与匹配版本原文。先 lceda-pro --help，再 --search 加英文关键词，逐项读子命令 --help，最后查询 doc 子命令定位 API、签名和返回值。
 2. session list 核对 origin、path、sessionId 及状态。多个候选须消歧。用户演示需可见窗口。仅隔离测试使用 open --headless。路径采用正斜线，不在其他工程试验。
@@ -11,3 +11,19 @@
 4. 完成后只关闭自己创建且无需保留的会话，session close --destroy 仅限确认可销毁的测试窗口。核对最终列表。报告版本、命令、路径、结果与失败项。
 
 原理图写入及恢复按 [B07-010](../../01-管理与规范/原理图设计规范.md) 分批操作，回查四层证据与持久化结果。只读查询不触发工程写入流程。
+
+## B09-003 · 按需定位静态 API
+
+以下为 4.1.128.eafc08c8 的只读查阅顺序。按当前帮助逐步执行，检查退出码和结果，异常即停。总帮助及搜索结果用来定位命令。静态 API 查询用来定位类及方法，扩展接口另按实际帮助核对会话要求。
+
+~~~powershell
+lceda-pro --help
+lceda-pro --search doc
+lceda-pro doc --help
+lceda-pro doc api --help
+lceda-pro doc api --search getCurrentDocumentInfo
+lceda-pro doc api --class-name DMT_SelectControl
+lceda-pro doc api --class-name DMT_SelectControl --method-name getCurrentDocumentInfo
+~~~
+
+本构建的 API 搜索与类、方法限定参数互斥。先确认 matches 和 matchedMethods，再从类详情查 callPath，从方法详情核对 params、isAsync、returns、visibility、remarks。文本帮助按文本读，JSON 先合并 stdout，确认退出码、ok、value 结构和日志。只选取必要字段，避免整份目录或长示例进入上下文。返回的 example 属于参考资料，执行前单独审查其前置动作与副作用。见[已验证查询范围](API调用经验.md)。
