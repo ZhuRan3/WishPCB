@@ -53,6 +53,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert all(x in status_text for x in ('B08-002','同步前基线','预期与实际差异','受保护对象复核','待复验约束'))
   assert all(x in status_text for x in ('B09-005','操作类别 OP','适用权限 L','技术风险 R','执行计划位置','允许动作','停止条件及恢复依据','重核授权原文','可继续与暂停范围'))
   assert all(x in status_text for x in ('B09-012','当前执行方式 AUTO','切换原因','暂停动作与依赖','可继续事项','待用户决定','恢复条件与复核证据'))
+  assert all(x in status_text for x in ('B09-013','CLI 展示模式 VIS','用户演示要求','实际可见性与限制','最近展示节点及证据','下次展示节点'))
   assert all(x in status_text for x in ('B09-004','工程与会话来源','目标文档和对象','可见性及窗口去留','工程写入者','在途命令','保存与持久化','恢复基线','接手者','恢复后重新核验'))
   assert all(x in status_text for x in ('B09-008','恢复级别','在途排查','用户新增修改','最近可信批次','现场差异','接续位置','写入权与复验证据'))
   assert all(x in status_text for x in ('B09-009','日志级别','任务与批次','最新执行摘要','脱敏证据路径','未闭合 ISSUE','续查位置'))
