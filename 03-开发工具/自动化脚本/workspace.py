@@ -177,34 +177,113 @@ def inspect(p,verified=False):
  for f in req:check((p/f).is_file(),p/f)
  check((p/q/'交流记录').is_dir(),'缺交流目录')
  check(any(l.startswith('|'+p.name+'|') and p.as_posix()+'/' in unquote(l) for l in read(index).splitlines()),'缺索引 '+p.name)
-def environment(sync):
- exe=shutil.which('lceda-pro')
- check(exe,'未定位客户端')
- def call(*args):return subprocess.check_output([exe,*args],timeout=35).decode('utf8','replace').strip()
- help=call('--help').splitlines()[0]
- ver=re.search(r'\d+\.\d+\.\d+',help).group()
- d=official/('V'+ver)
- src=Path(exe).parent/'docs'
+def lceda_executable():
+ # Search PATH explicitly. Do not resolve a same-named program from the working directory.
+ paths={}
+ for folder in os.get_exec_path():
+  parent=Path(folder.strip('"'))
+  if not parent.is_absolute():continue
+  for ext in ('.exe','.cmd','.bat','.com','.ps1',''):
+   p=parent/('lceda-pro'+ext)
+   if p.is_file():paths[p.resolve()]=p
+ check(paths,'未定位客户端，请检查安装路径和 PATH')
+ check(len(paths)==1,'CLI 路径冲突，先核实：'+' | '.join(map(str,paths)))
+ exe=next(iter(paths))
+ check(exe.suffix.lower()=='.exe','请核实 CLI 可执行文件 '+str(exe))
+ return exe
+
+def lceda_call(exe,*args):
+ try:
+  data=subprocess.check_output([str(exe),*args],timeout=35,stderr=subprocess.PIPE)
+  value=data.decode('utf-8-sig').strip()
+ except (OSError,subprocess.SubprocessError,UnicodeError) as err:
+  raise SystemExit(f'CLI {args} 失败 {type(err).__name__}，先核对环境与版本，禁止盲重试') from err
+ check(value,f'CLI {args} 返回为空')
+ return value
+
+def lceda_json(text):
+ try:result=json.loads(text)
+ except ValueError as err:raise SystemExit('CLI JSON 无法解析，检查编码及输出格式') from err
+ check(isinstance(result,dict) and result.get('ok') is True and 'value' in result,'CLI 返回失败或缺少 value')
+ return result['value']
+
+def environment(sync,level='ENV2',probe='session',client_version=''):
+ exe=lceda_executable()
+ print('环境',level if not sync else '快照同步','CLI',exe,'Python',sys.version.split()[0])
+ def call(*args):return lceda_call(exe,*args)
+ help_text=call('--help')
+ header=help_text.splitlines()[0].strip()
+ m=re.fullmatch(r'(?:JLCEDA|EasyEDA) Pro (\d+\.\d+\.\d+)(?:\.([a-zA-Z0-9_-]+))?',header,re.I)
+ check(m and 'lceda-pro' in help_text.lower(),'版本或帮助格式异常，请只读复核')
+ ver,build=m.groups()
+ if client_version:
+  product=re.match(r'^(\d+\.\d+\.\d+)(?!\d)',client_version)
+  check(product and product[1]==ver,'安装文件与 CLI 版本不一致，请只读排查')
+ src=exe.parent/'docs'
+ print(header,'本机文档',src)
  names=['cli-for-ai.md','easyeda-cli.md','easyeda-format.md']
+ d=official/('V'+ver)
+ info='来源与校验信息.md'
+ if d.is_dir() and (d/info).is_file() and read(d/info).splitlines()[:1]!=['# '+header]:
+  check(re.fullmatch(r'# (?:JLCEDA|EasyEDA) Pro '+re.escape(ver)+r'(?:\.[a-zA-Z0-9_-]+)?',read(d/info).partition('\n')[0],re.I),'原快照构建记录异常，请保留并核查')
+  check(build,'构建信息不足，请核实客户端身份')
+  d=official/('V'+ver+'.'+build)
+ print('快照',d)
+ idx=official/'官方文档索引.md'
+ baseline=re.search(r'(?m)^当前基线 (V[0-9.]+) · ([a-zA-Z0-9_-]+)',read(idx)) if idx.is_file() else None
+ if not baseline or baseline.groups()!=('V'+ver,build):
+  print('当前构建与已登记基线不一致或基线未识别，能力待验证。先核实 ENV3 和隔离证据，禁止沿用旧结论。')
+ if not sync and level=='ENV1':
+  check((d/info).is_file() and read(d/info).splitlines()[:1]==['# '+header],'版本或构建变化，请执行 ENV3 并核对快照')
+  check(all((src/n).is_file() and (d/n).is_file() for n in names),'本机文档或快照缺失')
+  print('版本与文档入口匹配，未校验哈希或工程能力')
+  return
+ check(all((src/n).is_file() for n in names),'本机官方资料不完整，请核对 docs')
  hashes={n:digest(src/n) for n in names}
+ if level=='ENV3' and baseline:
+  prior=official/baseline[1]
+  if not (prior/info).is_file() or not read(prior/info).partition('\n')[0].endswith('.'+baseline[2]):
+   prior=official/(baseline[1]+'.'+baseline[2])
+  changed=[n for n,h in hashes.items() if not (prior/n).is_file() or digest(prior/n)!=h]
+  print('相对登记快照有差异或缺失的文档',', '.join(changed) or '无')
  if sync and not d.exists():
   safe(d);d.mkdir(parents=True)
   for n in names:shutil.copyfile(src/n,d/n)
-  put(d/'来源与校验信息.md',f'# {help}\n\n{today} · {src}\n\nSHA256\n\n'+'\n'.join(f'- {n} {h}' for n,h in hashes.items()))
- check(d.is_dir(),'发现新版本，请先同步并隔离验证')
- for n,h in hashes.items():check((d/n).is_file() and digest(d/n)==h and h in read(d/'来源与校验信息.md'),'快照漂移，保留原件并比对 '+n)
- check(help in read(d/'来源与校验信息.md'),'构建号变化，请隔离验证')
- print(help,'SHA256 OK')
+  put(d/info,f'# {header}\n\n{today} · {src}\n\nSHA256\n\n'+'\n'.join(f'- {n} {h}' for n,h in hashes.items()))
+ check((d/info).is_file(),'版本快照缺失，请核对版本后同步并隔离验证')
+ manifest=read(d/info).splitlines()
+ check(manifest[:1]==['# '+header],'构建号变化，请隔离验证')
+ for n,h in hashes.items():
+  check((d/n).is_file() and digest(d/n)==h and f'- {n} {h}' in manifest,'快照漂移，保留原件并比对 '+n)
+ print(header,'SHA256 OK')
  if sync:
-  idx=official/'官方文档索引.md'
   if idx.exists() and d.name+'/' not in read(idx):
    old=read(idx)
    change(idx,old,old+f'\n- [{d.name} 待兼容性验证]({d.name}/来源与校验信息.md)')
- if not sync:
-  call('session','list','--help')
-  result=json.loads(call('session','list'))
-  check(result.get('ok'),result)
-  print('活动会话',sum(x.get('status')=='alive' for x in result['value']))
+  return
+ if level=='ENV3':
+  print('系统',sys.platform,'运行时',sys.executable)
+  for p in (Path('.agents/skills/lceda-cli/SKILL.md'),official/'版本兼容性记录.md',Path('03-开发工具/嘉立创EDA-CLI/已知问题.md')):
+   check(p.is_file(),'缺检查依据 '+str(p))
+   print('待核对',p)
+  print('GUI、无界面执行和工程写入未实测')
+ probes=['search','api','session'] if level=='ENV3' else [probe]
+ for item in probes:
+  if item=='search':
+   check('--search' in help_text,'帮助未发现 --search')
+   check('session.list' in call('--search','session'),'命令搜索未定位 session.list')
+   print('命令搜索 OK')
+  elif item=='api':
+   check('api' in call('doc','--help') and 'doc api' in call('doc','api','--help'),'未发现静态 API 查询说明')
+   value=lceda_json(call('doc','api'))
+   check(isinstance(value,(list,dict)) and value,'静态 API 查询结果为空或格式变化')
+   print('静态 API 目录查询 OK')
+  else:
+   check('session list' in call('session','list','--help'),'会话查询帮助不匹配')
+   rows=lceda_json(call('session','list'))
+   check(isinstance(rows,list) and all(isinstance(x,dict) and isinstance(x.get('status'),str) for x in rows),'会话列表格式变化')
+   print('活动会话',sum(x['status']=='alive' for x in rows))
+ print('仅覆盖本次探测，其他能力按版本分项验证')
 def docs(base=Path('.')):
  count=0
  for p in base.rglob('*.md'):
@@ -581,6 +660,9 @@ if __name__=='__main__':
  parser.add_argument('--scope',choices=['','Skills','Docs','Resources','EDA','Projects'],default='')
  for arg in ('trigger','reason','base','eda','decision','evidence','issues'):
   parser.add_argument('--'+arg,default='')
+ parser.add_argument('--client-version',default='')
+ parser.add_argument('--env-level',choices=['ENV1','ENV2','ENV3'],default='ENV2')
+ parser.add_argument('--probe',choices=['session','search','api'],default='session')
  parser.add_argument('--baseline',default='')
  parser.add_argument('--saved',action='store_true')
  parser.add_argument('--phase',default='')
@@ -598,7 +680,7 @@ if __name__=='__main__':
    export_bom(projects/n)
   elif a.action=="New-Revision":revise(projects/n,a)
   else:setup(n,a.approval,a.action=='New-HardwareProject',a.baseline)
- elif a.action in ['Sync-LcedaDocs','Get-LcedaEnvironment']:environment(a.action=='Sync-LcedaDocs')
+ elif a.action in ['Sync-LcedaDocs','Get-LcedaEnvironment']:environment(a.action=='Sync-LcedaDocs',a.env_level,a.probe,a.client_version)
  elif a.action=='Test-Resources':audit_all()
  elif a.action=='Test-Documentation':docs()
  elif a.action=='Test-SkillInventory':skills()
