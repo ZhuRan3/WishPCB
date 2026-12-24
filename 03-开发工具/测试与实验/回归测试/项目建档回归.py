@@ -60,6 +60,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert all(x in status_text for x in ('B09-015','验收范围','各适用层结论与证据','任务结论','未验证项及影响','后续责任人与接续条件','调度状态和审计结论分别记录'))
   assert all(x in status_text for x in ('B10-006','版本与统计范围','分子和分母','验证缺口','阶段整体结论','允许与暂停范围','责任人及复核节点','待样机实测单列'))
   assert all(x in status_text for x in ('B11-001','用途与接收对象','工程 Rev 与硬件版本','适用生产配置','纳入与排除范围','候选或冻结状态','清单及校验证据','脱敏与授权依据','发布、外发、下单和付款'))
+  assert all(x in status_text for x in ('B11-002','恢复环境与依赖缺口','RESTORE 目标与实证','独立备份状态及复验去向'))
   assert all(x in status_text for x in ('B09-009','日志级别','任务与批次','最新执行摘要','脱敏证据路径','未闭合 ISSUE','续查位置'))
   assert all(x in status_text for x in ('B08-024','PCB 设计完成','G7 设计验收','G8 生产文件发布','实物验证','G7 整体结论','交接基线','待验 TEST','责任人','复验节点'))
   assert all(x in status_text for x in ('B07-013','G5 整体结论','PCB 输入基线 Rev','PCB 同步状态','差异证据'))
@@ -335,6 +336,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  part.write_text('C')
  revision('Rev001')
  log=(revdir.parent/'工程修订记录.md').read_text(encoding='utf8')
+ assert all(x in log for x in ('B11-002','目标恢复层次','实际通过层次','未验项及限制'))
  assert '|Rev001|复用|' in log and '|Rev003|新建|' in log and '|阶段|Rev001|' in log.splitlines()[-1]
  frozen=revdir/'Rev002/工程源文件/模拟.eprj3/源'
  assert frozen.read_text()=='B'
