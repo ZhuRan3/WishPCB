@@ -60,6 +60,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert all(x in status_text for x in ('B09-015','验收范围','各适用层结论与证据','任务结论','未验证项及影响','后续责任人与接续条件','调度状态和审计结论分别记录'))
   assert all(x in status_text for x in ('B10-006','版本与统计范围','分子和分母','验证缺口','阶段整体结论','允许与暂停范围','责任人及复核节点','待样机实测单列'))
   assert all(x in status_text for x in ('B11-001','用途与接收对象','工程 Rev 与硬件版本','适用生产配置','纳入与排除范围','候选或冻结状态','清单及校验证据','脱敏与授权依据','发布、外发、下单和付款'))
+  assert all(x in status_text for x in ('B11-005','参数对照位置','适用板卡与版本','厂商依据与查询日期','未决差异','复核节点及实际打样记录'))
   assert all(x in status_text for x in ('B11-002','恢复环境与依赖缺口','RESTORE 目标与实证','独立备份状态及复验去向'))
   assert all(x in status_text for x in ('B09-009','日志级别','任务与批次','最新执行摘要','脱敏证据路径','未闭合 ISSUE','续查位置'))
   assert all(x in status_text for x in ('B08-024','PCB 设计完成','G7 设计验收','G8 生产文件发布','实物验证','G7 整体结论','交接基线','待验 TEST','责任人','复验节点'))
@@ -295,6 +296,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
    assert all(x in body for x in ('B10-005','比对双方及修订','配置与比较范围','预期和实际差异','批准依据','未解释项及阻断','修正后复核证据'))
    assert all(x in body for x in ('B11-003','来源 Rev 与导出批次','全板 DRC 依据','实际文件清单与层映射','钻孔与板框叠加检查','查看工具及版本','未验证范围','复验及最终包校验'))
    assert all(x in body for x in ('B11-004','工程 Rev 与 BOM-R','委托贴装范围','位号集合及属性差异','坐标约定与转换','极性方向复核','装配预览及复验结论'))
+   assert all(x in body for x in ('B11-005','设计要求','工程实际值','厂商可选值','最终选择及依据','差异影响','上次打样差异'))
  import csv,hashlib
  master=target/'03-元器件与资料/BOM/项目BOM.csv'
  excel=master.with_suffix('.xlsx')
