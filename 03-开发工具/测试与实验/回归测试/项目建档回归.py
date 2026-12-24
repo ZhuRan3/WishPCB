@@ -63,6 +63,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert all(x in status_text for x in ('B11-005','参数对照位置','适用板卡与版本','厂商依据与查询日期','未决差异','复核节点及实际打样记录'))
   assert all(x in status_text for x in ('B11-006','交付基线','候选包标识及摘要','G8 审计报告','交付就绪结论与待决事项'))
   assert all(x in status_text for x in ('B11-007','发布版本与来源 Rev','适用 BOM-R','发布说明与清单','前后版本关系','版本状态变化','限制及解除条件','更正或重新启用证据'))
+  assert all(x in status_text for x in ('B11-008','逐项授权范围与期限','下单前摘要及报价性质','差异与重新核对结果','重复订单排查','脱敏回执或未知状态及接续条件','结果未知时禁止重试'))
   assert all(x in status_text for x in ('B11-002','恢复环境与依赖缺口','RESTORE 目标与实证','独立备份状态及复验去向'))
   assert all(x in status_text for x in ('B09-009','日志级别','任务与批次','最新执行摘要','脱敏证据路径','未闭合 ISSUE','续查位置'))
   assert all(x in status_text for x in ('B08-024','PCB 设计完成','G7 设计验收','G8 生产文件发布','实物验证','G7 整体结论','交接基线','待验 TEST','责任人','复验节点'))
