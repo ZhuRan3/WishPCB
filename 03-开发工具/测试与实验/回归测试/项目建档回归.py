@@ -301,6 +301,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
    assert all(x in body for x in ('B12-001','实际打样批次','样机编号','历史修改及返修','当前测试计划','是否回写设计与复验结果'))
    assert all(x in body for x in ('B12-002','焊接及断电检查证据','准备结论与实测结论分列','实测值与单位','恢复依据与复验'))
    assert all(x in body for x in ('B12-003','TEST 与轮次、样机配置','优先级及理由','未执行保留待验','修正与回归 TEST','从 REQ 查漏'))
+   assert all(x in body for x in ('B12-004','原始来源与定位','AI 提取与推断','核实结果分列','无法辨认标待核','原件回链'))
    assert all(x in body for x in ('B11-004','工程 Rev 与 BOM-R','委托贴装范围','位号集合及属性差异','坐标约定与转换','极性方向复核','装配预览及复验结论'))
    assert all(x in body for x in ('B11-005','设计要求','工程实际值','厂商可选值','最终选择及依据','差异影响','上次打样差异'))
  import csv,hashlib
