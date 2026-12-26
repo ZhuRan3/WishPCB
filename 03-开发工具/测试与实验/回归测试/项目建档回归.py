@@ -450,6 +450,8 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  assert all(x in review for x in ('B13-002','不逐维建表','差异及证据','验证与反馈','Agent 执行质量','自检与独立复核','缺证写待核'))
  assert all(x in review for x in ('B13-003','查重结果','采用主题及版本','反馈及复核节点'))
  assert all(x in template for x in ('B13-003','唯一正文','双向引用','冲突或过时项'))
+ assert all(x in review for x in ('B13-004','建议与授权依据','实际效果或待验证节点'))
+ assert all(x in template for x in ('B13-004','修改前基线','原任务结论与未决项','回退方法','绕过原审计'))
  headings=[s for s in template.splitlines() if s.startswith('## ')]
  assert [s.split()[1] for s in headings]==[f'{n:02}' for n in range(1,11)]
  report=target/'06-检查与测试/2026-12-18-HW-0001-G5-阶段审计报告.md'
