@@ -63,6 +63,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert all(x in status_text for x in ('B11-005','参数对照位置','适用板卡与版本','厂商依据与查询日期','未决差异','复核节点及实际打样记录'))
   assert all(x in status_text for x in ('B11-006','交付基线','候选包标识及摘要','G8 审计报告','交付就绪结论与待决事项'))
   assert all(x in status_text for x in ('B12-006','下版打样前引用历史差异复核结论'))
+  assert all(x in status_text for x in ('B12-007','验收范围与缺口','AI 迭代建议','用户决定或待决'))
   assert all(x in status_text for x in ('B11-007','发布版本与来源 Rev','适用 BOM-R','发布说明与清单','前后版本关系','版本状态变化','限制及解除条件','更正或重新启用证据'))
   assert all(x in status_text for x in ('B11-008','逐项授权范围与期限','下单前摘要及报价性质','差异与重新核对结果','重复订单排查','脱敏回执或未知状态及接续条件','结果未知时禁止重试'))
   assert all(x in status_text for x in ('B11-002','恢复环境与依赖缺口','RESTORE 目标与实证','独立备份状态及复验去向'))
@@ -439,6 +440,9 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  # 日常建档不复制审计报告。模拟同一阶段报告的双向追溯与缺失证据。
  assert not list(target.rglob('*审计报告*.md'))
  template=(b/M/'文档模板/审计报告模板.md').read_text(encoding='utf8')
+ assert 'B12-007' in template and '原版与手改样机证据隔离' in template
+ review=(b/M/'文档模板/项目复盘模板.md').read_text(encoding='utf8')
+ assert all(x in review for x in ('B12-007','原版与手改样机分列','必须修改、建议修改、可选优化','复验成本','未决定写待决'))
  headings=[s for s in template.splitlines() if s.startswith('## ')]
  assert [s.split()[1] for s in headings]==[f'{n:02}' for n in range(1,11)]
  report=target/'06-检查与测试/2026-12-18-HW-0001-G5-阶段审计报告.md'
