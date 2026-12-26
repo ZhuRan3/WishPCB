@@ -62,6 +62,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert all(x in status_text for x in ('B11-001','用途与接收对象','工程 Rev 与硬件版本','适用生产配置','纳入与排除范围','候选或冻结状态','清单及校验证据','脱敏与授权依据','发布、外发、下单和付款'))
   assert all(x in status_text for x in ('B11-005','参数对照位置','适用板卡与版本','厂商依据与查询日期','未决差异','复核节点及实际打样记录'))
   assert all(x in status_text for x in ('B11-006','交付基线','候选包标识及摘要','G8 审计报告','交付就绪结论与待决事项'))
+  assert all(x in status_text for x in ('B12-006','下版打样前引用历史差异复核结论'))
   assert all(x in status_text for x in ('B11-007','发布版本与来源 Rev','适用 BOM-R','发布说明与清单','前后版本关系','版本状态变化','限制及解除条件','更正或重新启用证据'))
   assert all(x in status_text for x in ('B11-008','逐项授权范围与期限','下单前摘要及报价性质','差异与重新核对结果','重复订单排查','脱敏回执或未知状态及接续条件','结果未知时禁止重试'))
   assert all(x in status_text for x in ('B11-002','恢复环境与依赖缺口','RESTORE 目标与实证','独立备份状态及复验去向'))
@@ -152,6 +153,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert all(x in changes for x in ('B02-007','C0','C1','C2','C3','C4','I01–I12','授权范围','适用性','复验判据','审计与关闭','初始基线追溯'))
   assert all(x in changes for x in ('B10-003','依赖路径','受影响证据与判据','可沿用范围及理由','必要复验与替代证据'))
   assert all(x in changes for x in ('B10-005','受影响的交叉关系','目标配置','权威来源与冲突','需同步的对象及复核位置'))
+  assert all(x in changes for x in ('B12-006','设计回写结论与新版实物验证状态'))
  check_requirements(target)
  assert (target/review).read_text(encoding='utf8')==text
  assert '转打样前恢复制造审查' in frozen.decode('utf8')
@@ -304,6 +306,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
    assert all(x in body for x in ('B12-003','TEST 与轮次、样机配置','优先级及理由','未执行保留待验','修正与回归 TEST','从 REQ 查漏'))
    assert all(x in body for x in ('B12-004','原始来源与定位','AI 提取与推断','核实结果分列','无法辨认标待核','原件回链'))
    assert all(x in body for x in ('B12-005','本轮变化与保持条件','假设判定回填原 ISSUE'))
+   assert all(x in body for x in ('B12-006','前后差异与照片引用'))
    assert all(x in body for x in ('B11-004','工程 Rev 与 BOM-R','委托贴装范围','位号集合及属性差异','坐标约定与转换','极性方向复核','装配预览及复验结论'))
    assert all(x in body for x in ('B11-005','设计要求','工程实际值','厂商可选值','最终选择及依据','差异影响','上次打样差异'))
  import csv,hashlib
