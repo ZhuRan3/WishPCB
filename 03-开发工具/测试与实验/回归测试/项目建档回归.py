@@ -115,6 +115,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  assert all('保留预研数据' in (target/f).read_text(encoding='utf8') for f in extras)
  issue=(target/'06-检查与测试/问题清单.md').read_text(encoding='utf8')
  assert all(x in issue for x in ('B07-011','位号与网络','ERC 前后结果','复核独立性'))
+ assert all(x in issue for x in ('B12-005','假设及排序理由','保留失败路径','临时措施及适用限制','原判据复验与下游回归 TEST'))
  assert all(x in issue for x in ('B02-008','F01–F08','CF1–CF4','R0–R4','操作权限','恢复条件','下游复检证据'))
  assert all(x in issue for x in ('B08-022','DRC 原始报告','工程与规则版本','关联条目与根因','前后差异及新增问题','停止原因与恢复条件','批准例外和未覆盖项证据'))
  assert all(x in issue for x in ('B09-007','批次及执行状态','在途操作','已确认变化','未知范围','停止与恢复条件'))
@@ -302,6 +303,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
    assert all(x in body for x in ('B12-002','焊接及断电检查证据','准备结论与实测结论分列','实测值与单位','恢复依据与复验'))
    assert all(x in body for x in ('B12-003','TEST 与轮次、样机配置','优先级及理由','未执行保留待验','修正与回归 TEST','从 REQ 查漏'))
    assert all(x in body for x in ('B12-004','原始来源与定位','AI 提取与推断','核实结果分列','无法辨认标待核','原件回链'))
+   assert all(x in body for x in ('B12-005','本轮变化与保持条件','假设判定回填原 ISSUE'))
    assert all(x in body for x in ('B11-004','工程 Rev 与 BOM-R','委托贴装范围','位号集合及属性差异','坐标约定与转换','极性方向复核','装配预览及复验结论'))
    assert all(x in body for x in ('B11-005','设计要求','工程实际值','厂商可选值','最终选择及依据','差异影响','上次打样差异'))
  import csv,hashlib
