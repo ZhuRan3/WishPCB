@@ -301,6 +301,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
    assert all(x in body for x in ('B10-001','实现对象及对应结果','各自覆盖边界','证据适用性与复验结果'))
    assert all(x in body for x in ('B10-002','实际验证深度','与计划的差异及影响','未满足条件和补证安排'))
    assert all(x in body for x in ('B10-003','来源项目与版本','原始证据定位','目标修订与判据','差异及适用性结论','可用与排除范围'))
+   assert all(x in body for x in ('B13-006','目标复验','ARCH-010 独立恢复证据'))
    assert all(x in body for x in ('B10-005','比对双方及修订','配置与比较范围','预期和实际差异','批准依据','未解释项及阻断','修正后复核证据'))
    assert all(x in body for x in ('B11-003','来源 Rev 与导出批次','全板 DRC 依据','实际文件清单与层映射','钻孔与板框叠加检查','查看工具及版本','未验证范围','复验及最终包校验'))
    assert all(x in body for x in ('B12-001','实际打样批次','样机编号','历史修改及返修','当前测试计划','是否回写设计与复验结果'))
@@ -437,6 +438,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
    assert all(x in content for x in ('B04-002','SEL1–SEL4','位号和数量','特殊位号','升级原因'))
    assert all(x in content for x in ('B04-001','立创商城','需求量与可购量','嘉立创贴片','基础库或扩展库','用户决定依据'))
   if note=='设计决策':
+   assert all(x in content for x in ('B13-006','RY0–RY3','目标配置与差异','复验安排及采用反馈'))
    assert all(x in content for x in ('方案认可','执行授权','委派授权','失效条件'))
  # 日常建档不复制审计报告。模拟同一阶段报告的双向追溯与缺失证据。
  assert not list(target.rglob('*审计报告*.md'))
@@ -454,6 +456,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  assert all(x in template for x in ('B13-004','修改前基线','原任务结论与未决项','回退方法','绕过原审计'))
  assert all(x in review for x in ('B13-005','路线图全表','复用或扩展判断','当前验证范围'))
  assert all(x in template for x in ('B13-005','触发与误触发','隔离验证','试运行与已验证'))
+ assert all(x in template for x in ('B13-006','复用等级','RY3 当作免测'))
  headings=[s for s in template.splitlines() if s.startswith('## ')]
  assert [s.split()[1] for s in headings]==[f'{n:02}' for n in range(1,11)]
  report=target/'06-检查与测试/2026-12-18-HW-0001-G5-阶段审计报告.md'
