@@ -150,6 +150,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert '未定义、已定义、待验证、验证中、通过、未通过' in req
   assert all(x in req for x in ('B02-005','父需求','新旧 REQ','废弃不复用'))
   assert all(x in req for x in ('C02-001','追溯上级目标','沿用现有编号','下游影响及复验范围'))
+  assert all(x in req for x in ('C03-002','阈值来源','端点约定','工程容差与测量不确定性分列','不改变验收判据'))
   assert all(x in req for x in ('B10-001','设计依据与实现定位','当前版本适用性','未覆盖项及补证节点'))
   assert all(x in req for x in ('B10-002','验证深度 VD 及依据','工具与仪器','风险与停止条件','责任人','证据预留位置','复验触发条件','需提前落实的设计约束'))
   assert all(x in req for x in ('B10-003','当前版本适用性','可用范围'))
