@@ -301,6 +301,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
    assert all(x in body for x in ('B08-020','测点编号','参考域','探测影响','停止条件','恢复后复验'))
    assert all(x in body for x in ('B09-007','CLI-V1 至 CLI-V5','预期与实际差异','受保护对象','持久化依据','执行状态','补证方法'))
    assert all(x in body for x in ('C02-003','原始来源与转述','同源内容不重复计证','采集失败','影响与补证方式'))
+   assert all(x in body for x in ('C02-004','必要证据是否取得','历史参考不用于当前验收','暂停的依赖','复核后恢复依据'))
    assert all(x in body for x in ('B10-001','实现对象及对应结果','各自覆盖边界','证据适用性与复验结果'))
    assert all(x in body for x in ('B10-002','实际验证深度','与计划的差异及影响','未满足条件和补证安排'))
    assert all(x in body for x in ('B10-003','来源项目与版本','原始证据定位','目标修订与判据','差异及适用性结论','可用与排除范围'))
