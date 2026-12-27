@@ -123,6 +123,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  assert all(x in issue for x in ('B02-008','F01–F08','CF1–CF4','R0–R4','操作权限','恢复条件','下游复检证据'))
  assert all(x in issue for x in ('C02-005','各来源能证明的范围','分列目标与现场','保留异议及补证路径'))
  assert all(x in issue for x in ('C03-001','DEV01–DEV12','已证实偏差与证据缺口','直接影响与连带影响','实际超限量','体系复盘'))
+ assert all(x in issue for x in ('C03-003','停止依据及未覆盖项','暂停范围与补证条件'))
  assert all(x in issue for x in ('B08-022','DRC 原始报告','工程与规则版本','关联条目与根因','前后差异及新增问题','停止原因与恢复条件','批准例外和未覆盖项证据'))
  assert all(x in issue for x in ('B09-007','批次及执行状态','在途操作','已确认变化','未知范围','停止与恢复条件'))
  assert all(x in issue for x in ('B09-008','现场保护','恢复级别及依据','已尝试动作与新增证据','重试上限和停止原因','恢复前后差异与剩余风险'))
@@ -159,6 +160,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert 'B02-005' in changes and '受影响的 REQ' in changes
   assert all(x in changes for x in ('B02-007','C0','C1','C2','C3','C4','I01–I12','授权范围','适用性','复验判据','审计与关闭','初始基线追溯'))
   assert all(x in changes for x in ('B10-003','依赖路径','受影响证据与判据','可沿用范围及理由','必要复验与替代证据'))
+  assert all(x in changes for x in ('C03-003','上下游和横向关联','未知依赖','未覆盖范围和复验去向'))
   assert all(x in changes for x in ('B10-005','受影响的交叉关系','目标配置','权威来源与冲突','需同步的对象及复核位置'))
   assert all(x in changes for x in ('B12-006','设计回写结论与新版实物验证状态'))
  check_requirements(target)
