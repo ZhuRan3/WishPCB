@@ -125,6 +125,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
  assert all(x in issue for x in ('C03-001','DEV01–DEV12','已证实偏差与证据缺口','直接影响与连带影响','实际超限量','体系复盘'))
  assert all(x in issue for x in ('C03-003','停止依据及未覆盖项','暂停范围与补证条件'))
  assert all(x in issue for x in ('C03-004','先阻断或核实的事项','处理顺序及理由','关联前置任务','重大调序追加触发证据'))
+ assert all(x in issue for x in ('C03-005','历史样例与共同条件','根因假设、反证及已证实范围','局部复验与预防效果','原始失败样例'))
  assert all(x in issue for x in ('B08-022','DRC 原始报告','工程与规则版本','关联条目与根因','前后差异及新增问题','停止原因与恢复条件','批准例外和未覆盖项证据'))
  assert all(x in issue for x in ('B09-007','批次及执行状态','在途操作','已确认变化','未知范围','停止与恢复条件'))
  assert all(x in issue for x in ('B09-008','现场保护','恢复级别及依据','已尝试动作与新增证据','重试上限和停止原因','恢复前后差异与剩余风险'))
