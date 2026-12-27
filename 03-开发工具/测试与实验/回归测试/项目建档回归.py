@@ -59,6 +59,7 @@ with tempfile.TemporaryDirectory(dir=D/T/'测试与实验/测试工程') as tmp:
   assert all(x in status_text for x in ('B09-014','目标与硬约束','当前轮次与剩余预算','最近可信基线','最佳有效候选','收敛判断','接续条件'))
   assert all(x in status_text for x in ('B09-015','验收范围','各适用层结论与证据','任务结论','未验证项及影响','后续责任人与接续条件','调度状态和审计结论分别记录'))
   assert all(x in status_text for x in ('B10-006','版本与统计范围','分子和分母','验证缺口','阶段整体结论','允许与暂停范围','责任人及复核节点','待样机实测单列'))
+  assert all(x in status_text for x in ('C02-002','只核对适用维度','可继续与暂停范围','未知、未验证、未通过','审计通过不代替技术验收'))
   assert all(x in status_text for x in ('B11-001','用途与接收对象','工程 Rev 与硬件版本','适用生产配置','纳入与排除范围','候选或冻结状态','清单及校验证据','脱敏与授权依据','发布、外发、下单和付款'))
   assert all(x in status_text for x in ('B11-005','参数对照位置','适用板卡与版本','厂商依据与查询日期','未决差异','复核节点及实际打样记录'))
   assert all(x in status_text for x in ('B11-006','交付基线','候选包标识及摘要','G8 审计报告','交付就绪结论与待决事项'))
