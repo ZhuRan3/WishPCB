@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>硬件研发工作空间 · 闭环体验</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f0f3ef;color:#132e30;font:16px/1.7 system-ui,'Microsoft YaHei',sans-serif}main{max-width:1020px;margin:auto;padding:clamp(14px,4vw,44px)}header,article{border-radius:18px;padding:clamp(18px,4vw,36px)}header{color:white;background:#103638;position:relative;overflow:hidden}header:after{content:'';position:absolute;right:0;top:0;width:30%;height:100%;background:radial-gradient(#adf8ce44 1px,transparent 1.7px) 0 0/15px 15px;mask-image:linear-gradient(90deg,transparent,#000)}small{font:600 13px/1.8 monospace;letter-spacing:1px;color:#186151}header small{color:#a0ebc4}h1{font-size:clamp(23px,4vw,35px);margin:8px 0}p,h2{margin:6px 0 14px}header p{color:#dbebe4;max-width:630px;margin-bottom:0}nav{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}button{color:inherit;background:white;border:1px solid #cbd7d4;font:inherit;cursor:pointer;border-radius:9px;padding:9px 15px}button[aria-pressed=true],#act{background:#12594e;color:#fff;border-color:#12594e}button:focus-visible{outline:3px solid #cf842d}article{background:white;border:1px solid #d9e1de}#badge{display:inline-block;padding:4px 12px;background:#fff1da;color:#83470b;border-radius:6px;font-weight:650}#badge.ok{background:#daf6e6;color:#12594e}h2{font-size:clamp(21px,3vw,27px);margin-top:16px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:20px 0}.grid div{padding:18px;background:#f2f6f5;border-radius:10px}.grid p{margin-bottom:0}footer{color:#4d6564;font-size:14px;padding:14px 4px}summary{cursor:pointer;font-weight:600}ol{padding-left:22px}#reset{margin-left:8px}@media(max-width:620px){.grid{grid-template-columns:1fr}button{font-size:14px;padding:8px 10px}h1{letter-spacing:-.5px}}
+</style>
+<main>
+<header><small>硬件研发工作空间　/　离线演练　01</small><h1>这次修改后，设计还能继续吗？</h1><p>以一块虚拟显示板为例。选择一项变化，再看主控如何划定暂停范围、核实依据和恢复工作。全程不读取你的文件，不连接 EDA。</p></header>
+<nav aria-label="选择场景"></nav>
+<article aria-live="polite"><small id="tag"></small><h2 id="title"></h2><span id="badge"></span><div class="grid"><div><small>现场与证据</small><p id="observed"></p></div><div><small>主控的下一步</small><p id="next"></p></div></div>
+<p id="why"></p><button id="act"></button><button id="reset">重置</button></article>
+<footer><details><summary>这些结果从哪里来？</summary><p>2026-12-28 · C10 隔离体验。此页为预设场景的交互回放。标记为脚本实测的行为来自临时项目中的 task_control.py，技术决定与人工复核为规则示例。不会提交、保存或放行任何工作。</p><ol><li>想法 → 预研 → 明确立项与命名</li><li>需求 → 架构 → 选型、电路、原理图和 PCB</li><li>回读 → 核对证据 → 修正与复验 → 分层验收</li><li>交付、复盘与后续回访。外发、下单仍须独立授权。</li></ol></details></footer>
+</main>
+<script>
+const scenarios=[
+['从想法开始','流程示例 · 立项边界','我想做一块音乐频谱显示板','先预研','只有产品想法，未指定正式立项。','查重并了解场景，先问一个决定布局或供电的问题。','普通知识咨询不建档。实质性设计讨论先保留预研记录。','模拟确认立项并命名','已明确立项，怎样接续？','进入需求梳理','示例中用户确认立项，给出代号“光谱 01”。','保留预研问答和原始决定，关联永久编号，按需建立工程资料。','立项不等于确认全部器件，也不授权下单。'],
+['证据清空','F1 · 脚本实测','上游任务已完成，测量 CSV 却被清空','暂停依赖任务','原任务状态仍为已完成，但完工原件已经没有数据。','拒绝启动依赖该测量的任务，保留旧摘要，定位可信原件。','只检查文件是否存在会遗漏这次变化。','模拟补回原件','恢复的测量值为 0，算空文件吗？','可继续当前任务','恢复了与完工摘要匹配的原件，列名和零值都存在。','主控核对适用性，相关任务可以启动。','零值是数据。能读取并不证明测量方法或电路功能正确。'],
+['BOM 变化','F2 · 脚本实测','重开任务后发现项目 BOM 已变化','只暂停相关任务','BOM 为已登记的关键输入。恢复提示另列出工程源缺失和波形变化。','核对变更和受影响版本，保留其他任务的独立进度。','普通重读不能替代对关键输入变化的确认。','模拟完成影响复核','哪些工作可以恢复？','按任务恢复','示例中的主控已核实这项任务的 BOM 新版本及适用性。','登记原摘要、当前摘要与复核依据，只恢复该项任务。','仍依赖缺失工程源的工作必须另查。未保存窗口不在磁盘观察范围内。'],
+['问答占位','F3 · 脚本提示与人工判断','问答里只有“已处理”','待核实','结构检查可以通过。脚本对独立成行的“已处理”给出疑点提示。','回查原始提问、真实答案和依据，不能据此确认验收或授权。','自动提示只用于定位，不能代替语义审查。','查看有效待决记录','补写“峰值负载待确认，取得负载曲线后复算再定型”','记录可用，选型待核','记录说清楚了未知项、影响和恢复条件。','允许不依赖选型结论的工作继续，保留选型阻断。','记录完整与技术事项完成分别判断。'],
+['最终验收','规则推演 · 验收边界','DRC 零违规，可以下单吗？','仍不能下单','规则检查没有报告违规，接口映射和实物性能尚未核实。','核对生效规则和覆盖范围，完成当前阶段必需的接口验证。','局部通过不能推导出整机通过。','模拟设计阶段验收通过','设计验收完成后','仍需独立授权','示例中的设计范围已通过，未验证的实物性能保留待验。','在授权范围内准备交付物，发布、外发与下单分别核对权限。','演练到此结束，没有启动真实工程或交易。']
+];
+const el=id=>document.getElementById(id);let i=0,after=false;
+function draw(){const a=scenarios[i],v=after?8:2;el('tag').textContent=a[1];['title','badge','observed','next','why'].forEach((id,j)=>el(id).textContent=a[v+j]);el('badge').className=after&&i<3?'ok':'';el('act').textContent=after?(i===4?'返回第一项':'下一个场景'):a[7];document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))}
+function select(j){i=j;after=false;draw()}
+scenarios.forEach((a,j)=>{const b=document.createElement('button');b.textContent=a[0];b.onclick=()=>select(j);document.querySelector('nav').append(b)});
+el('act').onclick=()=>{if(after)select((i+1)%scenarios.length);else{after=true;draw()}};
+el('reset').onclick=()=>select(i);draw();
+</script></html>

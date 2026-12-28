@@ -37,6 +37,76 @@ def checksum(path):
     return h.hexdigest()
 
 
+def content_digest(path):
+    """A content hash alone cannot distinguish missing payloads from valid zero values."""
+    digest = checksum(path)
+    if not digest or not path.stat().st_size:
+        return None
+    if path.suffix.lower() in ('.md', '.csv', '.txt', '.tsv', '.json'):
+        with path.open('rb') as stream:
+            first = stream.read(3)
+            if first != b'\xef\xbb\xbf':
+                stream.seek(0)
+            if not any(chunk.strip() for chunk in iter(lambda: stream.read(65536), b'')):
+                return None
+    return digest
+
+
+def inventory(project):
+    """Supplementary disk observations only. Never touch a live EDA session."""
+    data = {}
+    for folder in ('03-元器件与资料', '04-EDA工程', '06-检查与测试'):
+        base = project/folder
+        safe(base)
+        if not base.exists():
+            continue
+        def on_error(exc):
+            raise exc
+        for parent, dirs, files in base.walk(on_error=on_error):
+            for child in dirs:
+                safe(parent/child)
+            for name in files:
+                f = parent/name
+                if f.suffix.lower() == '.md' or (folder.startswith('03-') and
+                        'bom' not in f.relative_to(base).as_posix().lower() and
+                        '物料' not in name):
+                    continue
+                data[f.relative_to(project).as_posix()] = checksum(f)
+    return data
+
+
+def verify_inputs(project, tasks, key):
+    """Check transitive prerequisites too, including jobs already in progress."""
+    pending, seen = [key], set()
+    while pending:
+        name = pending.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        row = tasks[name]
+        pending.extend(row['依赖'])
+        for ref, old in row.get('关键输入', {}).items():
+            check(old and content_digest(project/local(ref)) == old,
+                  f'关键输入缺失或变化 {name} {ref}，须复核')
+        if name == key or row['状态'] != '已完成':
+            continue
+        check(row.get('证据'), '前置证据缺失 '+name)
+        for ref in row['证据']:
+            current = content_digest(project/local(ref))
+            check(current, '前置证据缺失或为空 '+ref)
+            old = row.get('完工证据摘要', {}).get(ref)
+            if old and current == old:
+                continue
+            # For Q&A, allow only a verified unchanged prefix after normal re-read.
+            n = row.get('完工问答长度')
+            if old and n and ref == '01-需求与讨论/Q&A.md':
+                text = read(project/ref).strip()
+                if text[n:n+1] == '\n' and hashlib.sha256(text[:n].encode()).hexdigest() == old:
+                    print('共享问答追加，原段未改，仍须核实新决定的适用范围',ref)
+                    continue
+            check(False, '前置证据版本变化或无原摘要，须复核 '+ref)
+
+
 def inputs(project, state):
     paths = [Path(x) for x in ['AGENTS.md', 'Architecture.md', '项目索引.md',
              '03-开发工具/Skill管理与索引.md', '01-管理与规范/规则与文档索引.md']]
@@ -72,8 +142,7 @@ def evidence(project, name):
     check(name.strip(), '缺少证据路径')
     f = project / local(name)
     check(f != project/'项目状态.md', '审查依据需引用独立的已有记录')
-    check(checksum(f) and f.stat().st_size and
-          (f.suffix.lower() != '.md' or read(f).strip()), '缺少证据 ' + str(f))
+    check(content_digest(f), '缺少证据 ' + str(f))
     return f.relative_to(project).as_posix()
 
 
@@ -84,7 +153,7 @@ def main():
     ap.add_argument('id', nargs='?')
     for k in ['owner', 'note', 'evidence', 'reviewer', 'approval', 'review']:
         ap.add_argument('--'+k, default='')
-    for k in ['after', 'write', 'expect']:
+    for k in ['after', 'write', 'expect', 'input']:
         ap.add_argument('--'+k, action='append', default=[])
     ap.add_argument('--risk', choices=['R'+str(i) for i in range(5)])
     ap.add_argument('--accepted', action='store_true')
@@ -117,7 +186,7 @@ def main():
     tasks = db['任务']
     now = inputs(p, before+tail)
     check(not a.owner or (a.owner.strip() and '\\n' not in a.owner and HEADER not in a.owner), '责任人无效')
-    check(not (a.after or a.write or a.expect or a.owner) or op=='plan', '任务范围只能在 plan 声明')
+    check(not (a.after or a.write or a.expect or a.input or a.owner) or op=='plan', '任务范围只能在 plan 声明')
     diff = sorted(k for k in now.keys() | db['基线'].keys()
                   if now.get(k) != db['基线'].get(k)) if marker else []
     for row in tasks.values():
@@ -135,6 +204,17 @@ def main():
             del db['问答待同步']
         else:
             print('原始交流变化，Q&A 未见同步，请核对内容')
+    # Unregistered changes are discovery hints. Only declared dependencies block a task.
+    observed = None
+    if not marker or op in ('recover', 'audit') or (op=='checkpoint' and a.reread and a.accepted):
+        observed = inventory(p)
+        old = db.get('磁盘观察', {})
+        if marker and '磁盘观察' not in db:
+            print('原快照无磁盘观察基线，须核对关键输入，不能推定未变')
+        for ref in sorted(old.keys() | observed.keys()):
+            if ref not in old or ref not in observed or old[ref] != observed[ref]:
+                kind = '新增' if ref not in old else '缺失' if ref not in observed else '变化'
+                print('磁盘输入待核', kind, ref)
     paused=db.get('项目暂停')
     if paused:
         print('项目暂停中',paused)
@@ -145,11 +225,25 @@ def main():
         print('必读入口：AGENTS.md、Architecture.md、规则与文档索引、项目索引、Skill管理与索引')
         print('按 AGENT-003 补读全部适用正文及项目决定；恢复不自动开工。')
         failed = '问答待同步' in db
+        if any(row['状态']=='待办' for row in tasks.values()):
+            print('待办未完成，结构结果不可用于项目验收')
+        if re.search(r'(?im)^\s*(?:[-*]\s*)?(?:答[：:]\s*)?(?:已处理|已完成|TODO|待补充|略|TBD)[。.]?\s*$',
+                     read(p/qa)):
+            print('Q&A 疑似占位，请核实原始问答，不能据此认定答复或授权')
+        print('范围限制：未判定语义、工程验收、发布授权或未保存的 EDA 改动')
         for name, t in tasks.items():
             if key and name != key:
                 continue
             print(name, t['状态'], t['责任人'], t['风险'], t['目标'], t['接续'], blockers(tasks, name))
             print('写入范围', t['写入'], '依赖', t['依赖'])
+            if t.get('关键输入'):
+                print('登记关键输入', *t['关键输入'])
+            if t['状态'] in ('待办','进行中','阻断'):
+                try:
+                    verify_inputs(p, tasks, name)
+                except SystemExit as exc:
+                    print(name, '依赖待复核', exc)
+                    failed = True
             if t['状态'] in ('进行中','阻断'):
                 gaps = missing(p, t)
                 print('待核实更新', gaps)
@@ -158,10 +252,11 @@ def main():
                 print('本任务待重读',t['待重读'])
                 failed = True
             for f in t.get('证据', []):
-                if not checksum(p/local(f)):
+                digest = content_digest(p/local(f))
+                if not digest:
                     print('证据缺失', f)
                     failed = True
-                elif f in t.get('完工证据摘要',{}) and checksum(p/local(f))!=t['完工证据摘要'][f]:
+                elif f in t.get('完工证据摘要',{}) and digest!=t['完工证据摘要'][f]:
                     print('历史证据版本已变化，请对照完工基线',f)
         docs(p)
         if op == 'audit':
@@ -175,6 +270,18 @@ def main():
             before=before.rstrip()+'\n\n## 调度事件\n\n'
         before=before.rstrip()+'\n'+entry+'\n\n'
         check(inputs(p,raw.partition(BEGIN)[0]+tail)==now,'执行中依据已变化，请恢复后重试')
+        if observed is not None:
+            # This is a project-wide discovery baseline, not an approval of other jobs.
+            db['磁盘观察'] = observed
+        if op in ('start','reopen','finish'):
+            verify_inputs(p, tasks, key)
+        if op in ('plan', 'checkpoint') and tasks[key]['状态'] in ('待办','进行中','阻断'):
+            for ref, digest in tasks[key].get('关键输入', {}).items():
+                if op == 'plan' or (a.accepted and a.reread):
+                    check(content_digest(p/local(ref)) == digest, '关键输入在登记时变化 '+ref)
+        if op == 'finish':
+            for ref, digest in tasks[key]['完工证据摘要'].items():
+                check(content_digest(p/local(ref)) == digest, '完工证据在登记时变化 '+ref)
         db['基线']=now.copy()
         db['基线']['状态正文']=hashlib.sha256((before+tail).strip().encode()).hexdigest()
         data=json.dumps(db,ensure_ascii=False,separators=(',',':'))
@@ -203,7 +310,7 @@ def main():
     check(not paused or op in ('checkpoint','block','cancel'),'项目暂停中，不能启动或放行任务')
     check(key and re.fullmatch(r'[A-Za-z0-9_-]{1,40}', key), '任务编号无效')
     check(all(not any(bad in value for bad in (HEADER,'## 调度事件','\\n','\\r',FENCE))
-              for value in [a.note,a.owner,a.reviewer]+a.write+a.expect), '字段含保留标记或换行')
+              for value in [a.note,a.owner,a.reviewer]+a.write+a.expect+a.input), '字段含保留标记或换行')
     check(a.note.strip() and '\n' not in a.note and '\r' not in a.note and HEADER not in a.note,
           '用 --note 写明本次依据、结果或下一步，限单行')
     if a.risk and op not in ('plan','block'):
@@ -228,15 +335,21 @@ def main():
             check(a.note.startswith('只读'), '请指定 --write 或以只读开头')
         else:
             check(expected, '写任务至少指定一项 --expect')
-        tasks[key] = dict(责任人=a.owner, 目标=a.note, 风险=a.risk, 依赖=a.after,
+        declared = {}
+        for value in a.input:
+            ref = local(value)
+            check(ref.casefold() != '项目状态.md' and not any(
+                  Path(ref.casefold()).is_relative_to(Path(w.casefold())) for w in writes),
+                  '关键输入必须独立于本任务输出和项目状态')
+            declared[ref] = content_digest(p/ref)
+            check(declared[ref], '关键输入缺失或为空 '+ref)
+        tasks[key] = dict(关键输入=declared, 责任人=a.owner, 目标=a.note, 风险=a.risk, 依赖=a.after,
                           写入=writes, 应更新=expected, 状态='待办', 接续=a.note)
     check(key in tasks, '未知任务')
     t = tasks[key]
     high = t['风险'] in ('R3','R4')
     if op in ('start','reopen','finish'):
-        for dep in t['依赖']:
-            for ref in tasks[dep].get('证据',[]):
-                check(checksum(p/local(ref)), '前置证据缺失 '+ref)
+        verify_inputs(p, tasks, key)
     if op in ('reopen','finish'):
         check('问答待同步' not in db,'先核实原始交流并同步 Q&A')
         check(t['状态'] == ('阻断' if op=='reopen' else '进行中'), '任务状态不符')
@@ -280,14 +393,27 @@ def main():
               (diff and not any(row['状态'] in ('待办','进行中','阻断') for row in tasks.values())), '已结束')
         check(not diff or a.reread,'变化需重读')
         check(not t.get('待重读') or a.reread, '需实际重读后传 --reread')
+        if t.get('关键输入') and t['状态'] in ('待办','进行中','阻断'):
+            for ref, old in list(t['关键输入'].items()):
+                current = content_digest(p/local(ref))
+                if current != old:
+                    check(current and a.reread and a.accepted,
+                          '关键输入缺失或变化，须补证并复核后 --reread --accepted')
+                    t.setdefault('输入复核历史', []).append([ref, old, current, a.note])
+                    t['关键输入'][ref] = current
         t['待重读']=[]
     if op=='finish':
-        t['完工证据摘要']={f:checksum(p/f) for f in t['证据']}
+        t['完工证据摘要']={f:content_digest(p/local(f)) for f in t['证据']}
+        check(all(t['完工证据摘要'].values()), '完工证据为空或已缺失')
+        if qa in t['证据']:
+            t['完工问答长度'] = len(read(p/qa).strip())
     t['接续']=a.note
     stamp=datetime.datetime.now().astimezone().isoformat(timespec='seconds')
     entry=f"- {stamp} · {key} · {op} · {t['责任人']} · {t['状态']} · {a.note}"
     if op in ('finish','reopen'):
         entry += ' · '+str(refs)+' '+a.reviewer
+    if op=='checkpoint' and a.reread and a.accepted:
+        entry += ' · 已更新磁盘观察基线，其他任务仍须分别核实'
     if op=='cancel':
         t['待重读']=[]
     save(entry)
