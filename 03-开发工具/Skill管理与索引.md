@@ -45,3 +45,5 @@ S09 · SIM-16 候选，资源优先级的边界和不足时的需求回访。
 S01 · SIM-18 访谈收敛候选，按 H03 回看阶段缺口。
 
 S09 · SIM-19 候选，外观要求与结构、贴装面分开核验。
+
+SIM-22 · S01、S02、S04、S17 共用[授权代答分支](../.agents/skills/hardware-workspace/references/硬件研发工作流.md)，仅限模拟。
