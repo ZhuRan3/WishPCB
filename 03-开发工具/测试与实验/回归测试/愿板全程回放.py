@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 REPORTS = HERE.parent / "测试报告"
 QA = REPORTS / "SIM-音乐频谱-会话演练.md"
 OUT = REPORTS / "WishPCB-SIM-全程回放.html"
-VERSION = "wishpcb-sim-v1.1.0-rc.1"
+VERSION = "wishpcb-sim-v1.1.0-rc.1 · 当前工作区技能表"
 
 
 def require(ok, msg):
