@@ -10,8 +10,10 @@ def proxy(text):
     human, sep, rest = text.partition("### QA-021 · SIM 代答 ·")
     if not sep or re.search(r"^### QA-\d+ · 待答", text, re.M):
         raise ValueError("代答入口缺失或仍有待答")
-    check(human.replace(marker, "当前接续：已答 QA-020 → 待答 QA-021")
-          + "### QA-021 · 待答 · 几何\n")
+    ids = re.findall(r"^### (QA-\d+) · ", human, re.M)
+    if ids != [f"QA-{i:03}" for i in range(2, 21)] or "QA-001" not in human:
+        raise ValueError("真人访谈范围不完整")
+    verify_answer(human, "QA-020")
     body = rest.split("## 工作流轨", 1)[0]
     rows = [line.strip("|").split("|") for line in body.splitlines() if line.startswith("|QA-")]
     if [r[0] for r in rows] != [f"QA-{i:03}" for i in range(21, 33)]:
@@ -38,11 +40,15 @@ def check(text):
         raise ValueError("接续与问答顺序不符或编号重复")
     if [key for key, title in rows if title.startswith("待答 · ")] != [pending]:
         raise ValueError("待答标记不唯一或已失效")
+    verify_answer(text, last)
+    return last, pending
+
+
+def verify_answer(text, last):
     body = text.split(f"### {last} · ", 1)[1].split("\n", 1)[1]
     body = re.split(r"^#{1,3} ", body, maxsplit=1, flags=re.M)[0]
     if not re.search(r'用户原话“[^”\n]*[^”\s][^”\n]*”', body):
         raise ValueError("最新已答题缺少用户原话，请回查会话")
-    return last, pending
 
 
 if __name__ == "__main__":
