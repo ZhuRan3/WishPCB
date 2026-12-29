@@ -42,6 +42,24 @@ def load():
     return dict(stages=stages,hooks=hooks,docs=docs,skills=how,roles=roles,catalog=catalog)
 
 
+def check_outline(xy):
+    """QA-020：原例几何敏感性。扰动量不是装配公差或获准改板范围。"""
+    xs, ys = zip(*xy)
+    assert sorted(set(xs)) == sorted(set(ys)) == list(range(5, 76, 10))
+    span = max(xs) - min(xs)
+    # 横向居中、顶排不移，预留底部 30 mm，候选本体高 5 mm。
+    for width, height, margin, gap in [
+        (80, 110, 5, 2.5),
+        (82, 110, 6, 2.5),
+        (78, 110, 4, 2.5),
+        (80, 112, 5, 4.5),
+        (80, 107, 5, -0.5),
+    ]:
+        assert (width - span) / 2 == margin
+        assert height - 30 - (max(ys) + 2.5) == gap
+    print("QA-020 板框敏感性 5 例通过，含末排侵入功能区反例")
+
+
 def check_geometry():
     rows=[]
     for i in range(64):
@@ -51,6 +69,7 @@ def check_geometry():
     xy=[(int(o['x']),int(o['y'])) for o in rows]
     assert xy[0]==(75,5) and xy[-1]==(75,75) and len(set(xy))==64
     assert all(abs(x-X)+abs(y-Y)==10 for (x,y),(X,Y) in zip(xy,xy[1:]))
+    check_outline(xy)
     plan=dict(project='SIM',document='SPECTRUM',baseline='SIM-r1',batch='L',unit='mm',objects=rows)
     with TemporaryDirectory() as temp:
         a,b=Path(temp)/'plan.json',Path(temp)/'readback.json'
