@@ -19,3 +19,5 @@ V1.0.0 · 试运行。每次进入任务先查 S01，S04 贯穿过程。依赖�
 |S22|[硬件技术方案比较](../.agents/skills/hardware-solution-comparison/SKILL.md)|试运行。比较架构、电路路线或影响系统的换料方案，纯器件核对用 S05。|
 
 调度工具由 S01 接续、S04 记录、S17 复核。见[使用说明](工具使用说明.md)。
+
+S01 · SIM-05 连续访谈接续试验见[编排手册](../.agents/skills/hardware-workspace/references/硬件研发工作流.md)，仅用于会话演练。
