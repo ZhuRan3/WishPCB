@@ -1,9 +1,12 @@
-"""QA-015/016/017 的离线决策样例。使用归一化假设单位，不控制设备。"""
+"""QA-015/016/017/019 的离线决策样例。使用归一化假设单位，不控制设备。"""
 
 
-def budget(usb, battery):
+def budget(usb, battery, *, requested_load=4):
     """输入为可用预算，返回整机、充电、电池补足预算。None 表示无法维持可读显示。"""
-    normal, readable, charge_limit = 4, 3, 2
+    # requested_load 表示选定亮度对应的整机需求，非亮度百分比。
+    normal, readable, charge_limit = requested_load, 3, 2
+    if not readable <= normal <= 4:
+        raise ValueError("样例只覆盖可读下限至默认满档")
     if usb >= normal:
         return normal, min(usb - normal, charge_limit), 0
     load = max(usb, readable)
@@ -57,3 +60,17 @@ if __name__ == "__main__":
     if transition(False, 1, 0, standby_ok=False, stable=False) != "超出范围":
         raise AssertionError("不得把待机也无法维持的情况判为可恢复待机")
     print(f"{len(cases)} 个预算样例、{len(sequence)} 步暂停恢复及待机不可用边界通过")
+
+    # 同一 USB 预算下，升亮先让出充电余量，弱输入仍受 QA-016/017 限制。
+    controls = [
+        (4, 0, 3, (3, 1, 0)),
+        (4, 0, 4, (4, 0, 0)),
+        (3.5, 1, 4, (3.5, 0, 0)),
+        (2, 1, 4, (3, 0, 1)),
+        (2, 0, 4, None),
+    ]
+    for usb, battery, request, expected in controls:
+        actual = budget(usb, battery, requested_load=request)
+        if actual != expected:
+            raise AssertionError((usb, battery, request, expected, actual))
+    print(f"QA-019 {len(controls)} 个亮度与供电联动算例通过")
