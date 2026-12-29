@@ -107,6 +107,9 @@ with TemporaryDirectory() as folder:
     call('reopen','D',*proof,'--reviewer','审查者',fail='缺少证据路径')
     call('reopen','D',*proof,'--reviewer','审查者','--approval','复核.md',fail='用户确认需单独依据')
     proof+=['--reviewer','审查者','--approval','用户.md']
+    (p/'复核.md').write_bytes((p/'验收.md').read_bytes())
+    call('reopen','D',*proof,fail='相同内容的副本')
+    (p/'复核.md').write_text('隔离模拟证据 复核.md',encoding='utf8')
     call('reopen','D',*proof)
     (p/'04-EDA工程').mkdir(exist_ok=True)
     (p/'04-EDA工程/a').write_bytes(b'test')

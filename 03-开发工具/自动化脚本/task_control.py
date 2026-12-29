@@ -173,7 +173,8 @@ def main():
     state = p/'项目状态.md'
     safe(state)
     pending=state.with_suffix('.pending')
-    if pending.exists():
+    incomplete = pending.exists()
+    if incomplete:
         print('检测到未完成写入，请人工比对',pending)
         check(op=='recover','存在未完成写入，禁止修改或放行')
     raw = read(state)
@@ -230,7 +231,7 @@ def main():
         print('必读入口：AGENTS.md、Architecture.md、规则与文档索引、项目索引、Skill管理与索引')
         print('按 AGENT-003 补读全部适用正文及项目决定；恢复不自动开工。')
         failed = '问答待同步' in db
-        flagged = not marker or not tasks or bool(diff or paused) or '磁盘观察' not in db or old != observed
+        flagged = incomplete or not marker or not tasks or bool(diff or paused) or '磁盘观察' not in db or old != observed
         if any(row['状态']=='待办' for row in tasks.values()):
             flagged = True
             print('待办未完成，结构结果不可用于项目验收')
@@ -378,6 +379,8 @@ def main():
                 approval = evidence(p,a.approval)
                 check(approval.casefold() not in {x.casefold() for x in refs}, '用户确认需单独依据')
                 refs.append(approval)
+            check(len({content_digest(p / ref) for ref in refs}) == len(refs),
+                  '独立复核、执行和确认不得使用相同内容的副本')
             check(a.accepted, '需要主控核实原文并验收')
         t['证据'] = list(dict.fromkeys(t.get('证据',[])+refs))
         if op=='finish':

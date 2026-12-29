@@ -63,6 +63,12 @@ with TemporaryDirectory() as tmp:
     assert hook("Stop",project) == {}
     assert "HW-0001 recover" in str(hook("SessionStart",project))
     assert before == state.read_bytes()
+    pending = state.with_suffix(".pending")
+    pending.write_text("私密样例 未完成写入", encoding="utf8")
+    assert "H08" in str(hook("SessionStart", project))
+    assert "H08" in str(hook("PostCompact", project))
+    assert pending.read_text(encoding="utf8") == "私密样例 未完成写入"
+    pending.unlink()
     (project/qa).write_text("私密样例 已替换",encoding="utf8")
     assert "H08" in str(hook("PostCompact",project))
     assert "H08" in str(hook("SubagentStop",project))
