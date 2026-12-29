@@ -160,11 +160,16 @@ def main():
     ap.add_argument('--reread', action='store_true')
     ap.add_argument('--reason',choices='短期中断 项目切换 等待外部条件 技术阻断 需求暂缓 长期暂停 异常中断'.split())
     ap.add_argument('--condition',default='')
+    ap.add_argument('--hook-root', type=Path, help='只读核对指定项目目录，返回保守状态码')
     a = ap.parse_args()
+    if a.hook_root:
+        check(a.action in ('recover', 'audit') and not a.id, 'Hook 只允许整项目只读检查')
     check(a.action=='pause' or not (a.reason or a.condition),'暂停参数仅用于 pause')
     op, key = a.action, a.id
     p = lightweight(a.project)
     check(p is not None, '项目必填')
+    if a.hook_root:
+        check(p.resolve() == a.hook_root.resolve(), 'Hook 目标不一致')
     state = p/'项目状态.md'
     safe(state)
     pending=state.with_suffix('.pending')
@@ -225,10 +230,13 @@ def main():
         print('必读入口：AGENTS.md、Architecture.md、规则与文档索引、项目索引、Skill管理与索引')
         print('按 AGENT-003 补读全部适用正文及项目决定；恢复不自动开工。')
         failed = '问答待同步' in db
+        flagged = not marker or not tasks or bool(diff or paused) or '磁盘观察' not in db or old != observed
         if any(row['状态']=='待办' for row in tasks.values()):
+            flagged = True
             print('待办未完成，结构结果不可用于项目验收')
         if re.search(r'(?im)^\s*(?:[-*]\s*)?(?:答[：:]\s*)?(?:已处理|已完成|TODO|待补充|略|TBD)[。.]?\s*$',
                      read(p/qa)):
+            flagged = True
             print('Q&A 疑似占位，请核实原始问答，不能据此认定答复或授权')
         print('范围限制：未判定语义、工程验收、发布授权或未保存的 EDA 改动')
         for name, t in tasks.items():
@@ -257,8 +265,11 @@ def main():
                     print('证据缺失', f)
                     failed = True
                 elif f in t.get('完工证据摘要',{}) and digest!=t['完工证据摘要'][f]:
+                    flagged = True
                     print('历史证据版本已变化，请对照完工基线',f)
         docs(p)
+        if a.hook_root:
+            check(not flagged and not failed, 'Hook 待复核')
         if op == 'audit':
             check(not paused and marker and tasks and not failed and not diff, '审计待复核，不得据此放行')
             print('结构核查通过，仍需 S17 语义核查')
