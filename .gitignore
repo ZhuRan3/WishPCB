@@ -16,3 +16,5 @@
 Thumbs.db
 .DS_Store
 !**/测试工程/README.md
+
+/.codex/hooks.json
