@@ -6,7 +6,7 @@ V1.0.0 · 试运行。每次进入任务先查 S01，S04 贯穿过程。依赖�
 
 |编号|技能|触发条件|
 |---|---|---|
-|S01|[工作空间管理](../.agents/skills/hardware-workspace/SKILL.md)|启动、暂停或恢复硬件产品研发、查项目、切换研发阶段时使用。普通概念咨询不建档。 显式模拟时见[工作流手册](../.agents/skills/hardware-workspace/references/硬件研发工作流.md)。|
+|S01|[工作空间管理](../.agents/skills/hardware-workspace/SKILL.md)|启动、暂停或恢复硬件产品研发、查项目、切换研发阶段时使用。普通概念咨询不建档。 显式模拟时可逐轮访谈，见[工作流手册](../.agents/skills/hardware-workspace/references/硬件研发工作流.md)。|
 |S02|[需求引导](../.agents/skills/hardware-project-discovery/SKILL.md)|产品构思、PCB需求澄清、分级立项评估与项目类型裁剪，适用模糊想法和完整规格。|
 |S03|[项目初始化](../.agents/skills/hardware-project-init/SKILL.md)|按项目名或代号建立核心预研档案、按需扩展资料、正式立项、导入初始基线、将预研资料转入产品目录。|
 |S04|[记录与归档](../.agents/skills/hardware-project-records/SKILL.md)|记录硬件项目对话、变更、决策，恢复进度、阶段归档与项目收尾。|
