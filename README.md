@@ -67,3 +67,13 @@ python -B -X utf8 "$test/审计回归.py"
 |核对AI行为|[工作入口](AGENTS.md) · [更新记录](更新记录.md)|
 
 本地 Git 不包含所有大型文件。迁移前请完整备份整个根目录，含隐藏目录及被忽略的工程附件。
+
+## 离线演练：中断后如何确认原有对象还在
+
+从仓库根目录运行以下命令。无需密钥或 EDA，演练使用合成数据。
+
+~~~powershell
+python -B -X utf8 03-开发工具/自动化脚本/readback_review.py --demo
+~~~
+
+预期 simulated 和 previous_request_rejected 为 true，retained_count 为 40，gained 有 24 项，lost 和 missing 均为空。matched 仅说明两次快照与同一计划相符。可用[接续复核说明](03-开发工具/工具使用说明.md)查看输入和限制。
