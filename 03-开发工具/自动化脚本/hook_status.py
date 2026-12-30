@@ -8,9 +8,9 @@ import threading
 from codex_hook import ROOT, CONFIG, configuration
 
 
-def inspect():
+def inspect(cwd=ROOT):
     exe = "codex.cmd" if os.name == "nt" else "codex"
-    with subprocess.Popen([exe, "app-server"], cwd=ROOT, stdin=subprocess.PIPE,
+    with subprocess.Popen([exe, "app-server"], cwd=cwd, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                           encoding="utf8") as child:
         def request(method, params, seq=None):
@@ -33,7 +33,7 @@ def inspect():
             request("initialize", {"clientInfo":{"name":"wishpcb","version":"1"},
                                    "capabilities":{"experimentalApi":True}}, 1)
             request("initialized", {})
-            return request("hooks/list", {"cwds":[str(ROOT)]}, 2)["data"][0]["hooks"]
+            return request("hooks/list", {"cwds":[str(cwd)]}, 2)["data"][0]["hooks"]
         finally:
             timer.cancel()
             child.stdin.close()
@@ -63,7 +63,7 @@ def evaluate(rows, expected):
     return states
 
 
-def main():
+def main(cwd=ROOT):
     if not CONFIG.is_file():
         print("未生成项目配置")
         return 1
@@ -72,9 +72,13 @@ def main():
         print("本地配置与生成器不一致，请核对原件")
         return 1
     print("项目配置已生成。以下仅为本机 CLI 注册状态，不证明事件实际触发。")
-    states = evaluate(inspect(), expected)
+    states = evaluate(inspect(cwd), expected)
     for event, state in states.items():
         print(event, state)
+    if "未加载" in states.values():
+        print("核对启动目录、项目可信状态和 hooks 功能开关。不可将未加载视为已启用。")
+    if "等待审阅" in states.values():
+        print("请在 /hooks 审阅来源和命令。未信任前不会自动执行。")
     return int(any(x != "已加载且信任" for x in states.values()))
 
 
