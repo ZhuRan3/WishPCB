@@ -23,7 +23,7 @@ class Discovery(unittest.TestCase):
             data = reg.discover()
         self.assertEqual(len(data["skills"]), 35)
         self.assertEqual(sum("path" in x for x in data["skills"].values()), 15)
-        self.assertEqual(len(data["tools"]), 12)
+        self.assertEqual(len(data["tools"]), 14)
         self.assertFalse(data["write_authorized"])
         for entry in data["tools"].values():
             self.assertEqual(entry["state"], "present")
@@ -37,7 +37,8 @@ class Discovery(unittest.TestCase):
         self.assertNotIn("task.recover", pcb["tools"])
         self.assertEqual(pcb["context_digest"], reg.assemble("H05", ["pcb", "cli"])["digest"])
         self.assertNotIn("eda.discover", reg.discover("H02", ["definition"])["tools"])
-        self.assertIn("task.recover", reg.discover("H10", ["workflow"])["tools"])
+        self.assertTrue({"task.recover", "batch.review"} <= reg.discover("H10", ["workflow"])["tools"].keys())
+        self.assertIn("request.prepare", reg.discover("H06", ["verify"])["tools"])
 
     def test_exact(self):
         rc, data = self.cli("--find", "nets.compare")
