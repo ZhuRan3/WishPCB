@@ -216,12 +216,16 @@ def run_case(lab, fixture, session, baseline, state, discovery):
     pads = sorted((pad for pad in all_pads if pad["net"] == "LAB_LED"), key=lambda pad: pad["x"])
     points = sorted((pad["x"], pad["y"]) for pad in pads)
     left = min(pad["x"] for pad in all_pads) - 100
-    bottom = min(pad["y"] for pad in all_pads) - 100
+    top = max(pad["y"] for pad in all_pads) + 100
     width = max(pad["x"] for pad in all_pads) + 100 - left
-    height = max(pad["y"] for pad in all_pads) + 100 - bottom
-    route = call("pcb", "route", ROUTE, pads=pads, box=[left, bottom, width, height])
+    height = top - min(pad["y"] for pad in all_pads) + 100
+    route = call("pcb", "route", ROUTE, pads=pads, box=[left, top, width, height])
     if route.get("saved") is not True or len(route["tracks"]) != 1 or len(route["outlines"]) != 1:
         raise RuntimeError(f"未获得单条已保存走线及闭合板框，{route}")
+    shape, x, y, w, h, angle, radius = route["outlines"][0]["polygon"]
+    if (shape != "R" or angle or radius or
+            not all(x < p["x"] < x+w and y-h < p["y"] < y for p in all_pads)):
+        raise RuntimeError("板框方向或焊盘中心包含关系异常")
     track = route["tracks"][0]
     ends = sorted((tuple(track["start"]), tuple(track["end"])))
     aligned = len(ends) == len(points) == 2 and all(
@@ -306,6 +310,14 @@ def main():
                    for k in ("bom", "coordinates", "gerber", "netlist")):
             print("导出文件未全部回读，查 export-results.json")
             return 3
+        from 单网导出核验 import check_exports
+        try:
+            geometry = check_exports(workdir / "exports", exported)
+        except (ValueError, OSError, KeyError) as error:
+            lab.record(event="export_rejected", diagnostic=str(error))
+            print(f"候选文件内容未通过：{error}")
+            return 3
+        lab.record(event="export_checked", geometry=geometry)
         if exported.get("erc", {}).get("strict_pass") is not True:
             print("ERC 未清零，查 export-results.json")
             return 4
