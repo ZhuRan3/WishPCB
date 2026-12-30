@@ -36,6 +36,24 @@ with TemporaryDirectory() as tmp:
     config = base/".codex/hooks.json"
     events = json.loads(config.read_text(encoding="utf8"))["hooks"]
     assert len(events) == 9
+    sys.path.insert(0, str(base/tools))
+    import wishpcb
+    from unittest.mock import patch
+    expected = wishpcb.hooks.configuration()
+    rows = [dict(source="project",sourcePath=str(config),eventName=e,
+                 command=g[0]["hooks"][0]["command"], enabled=True,trustStatus="trusted")
+            for e,g in expected["hooks"].items()]
+    assert set(wishpcb.hook_status.evaluate(rows,expected).values()) == {"已加载且信任"}
+    for field, value, result in (("enabled",False,"已禁用"),("command","unexpected","重复或命令不符"),
+                                 ("trustStatus","unknown","等待审阅"),("source","plugin","未加载")):
+        assert wishpcb.hook_status.evaluate([dict(r,**{field:value}) for r in rows],expected)["Stop"] == result
+    with patch.object(wishpcb,"smoke"), patch.object(wishpcb.hook_status,"inspect",return_value=[]), \
+         patch.object(subprocess,"call",side_effect=AssertionError("误启动 CLI")):
+        assert wishpcb.launch(base,"start") == 1
+    with patch.object(wishpcb,"smoke"), patch.object(wishpcb.hook_status,"inspect",return_value=rows), \
+         patch.object(shutil,"which",return_value="fake-codex"), patch.object(subprocess,"call",return_value=0) as cli:
+        assert wishpcb.launch(base,"start") == 0
+        cli.assert_called_once_with(["fake-codex","-C",str(base.resolve())],cwd=base.resolve())
     config.write_text("{}",encoding="utf8")
     run("codex_hook.py","--install",fail=True)
     assert config.read_text(encoding="utf8") == "{}"
@@ -45,6 +63,14 @@ with TemporaryDirectory() as tmp:
         assert hook(e,Path(tmp)) == {}
     assert hook("PreToolUse",cmd="rg lceda-pro README.md") == {}
     assert hook("PreToolUse",cmd="lceda-pro --help")["hookSpecificOutput"]["hookEventName"]=="PreToolUse"
+    for cmd in ("python 器件实验.py --exports", "Get-Content readme.md; lceda-pro --help"):
+        assert "H05" in str(hook("PreToolUse",cmd=cmd))
+        assert "H06" in str(hook("PostToolUse",cmd=cmd))
+    assert "L1 入口通过" in str(hook("SessionStart"))
+    (base/"AGENTS.md").rename(base/"held.md")
+    for e in ("SessionStart","SubagentStart","PostCompact"):
+        assert "H08" in str(hook(e))
+    (base/"held.md").rename(base/"AGENTS.md")
     run("workspace.py","New-HardwareProject","--name",project.name,"--approval","仅隔离模拟")
     state = project/"项目状态.md"
     qa = "01-需求与讨论/Q&A.md"

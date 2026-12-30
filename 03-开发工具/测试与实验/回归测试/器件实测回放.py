@@ -2,12 +2,43 @@
 import json
 import sys
 from copy import deepcopy
+from math import isclose
 from hashlib import sha256
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "嘉立创EDA-CLI"))
 from 器件核验 import verify_pair
 from reconcile_batch import load, require, unique
+
+
+def check_geometry(route, board):
+    require(len(route["tracks"]) == 1 and len(route["outlines"]) == 1, "单网须有一线一框")
+    track, = route["tracks"]
+    require((track["net"], track["layer"], track["width"]) == ("LAB_LED", 1, 10),
+            "走线网络、层或线宽异常")
+    pads = [p for part in board["components"] for p in part["pads"]]
+    target = sorted((p["x"], p["y"]) for p in pads if p["net"] == "LAB_LED")
+    ends = sorted([track["start"], track["end"]])
+    require(len(target) == 2 and all(len(end) == 2 and
+            all(isclose(a,b,rel_tol=0,abs_tol=1e-8) for a,b in zip(end,pad))
+            for end,pad in zip(ends,target)), "线端不匹配实体焊盘")
+    shape,x,y,w,h,angle,radius = route["outlines"][0]["polygon"]
+    require(shape == "R" and angle == radius == 0 and
+            all(x < p["x"] < x+w and y-h < p["y"] < y for p in pads), "矩形板框异常")
+
+
+def check_sources(folder, hashes):
+    folder = folder.resolve(strict=True)
+    project, = folder.glob("Lab-*/*.eprj3")
+    sheet, = project.parent.rglob("*.esch2")
+    pcb, = project.parent.rglob("*.epcb2")
+    paths = [project,sheet,pcb]
+    require(isinstance(hashes,dict) and set(hashes) ==
+            {p.relative_to(project.parent).as_posix() for p in paths}, "必须完整覆盖三份源文件")
+    for path in paths:
+        require(path.resolve() == path.absolute() and path.is_file() and path.stat().st_size > 0 and
+                sha256(path.read_bytes()).hexdigest() == hashes[path.relative_to(project.parent).as_posix()],
+                "源文件更改或路径异常")
 
 
 def replay(folder, full=False):
@@ -33,15 +64,13 @@ def replay(folder, full=False):
         require(single("reopen-sch")["netlist"] == sch and single("reopen-pcb") == board,
                 "重开回读不一致")
         route = single("route")
+        check_geometry(route, board)
         require(route["saved"] is True and single("reopen-route") ==
                 {k: route[k] for k in ("tracks", "outlines")}, "重开布线回读不一致")
         require(single("drc") == {"passed": True, "groups": []}, "DRC 结论异常")
         hashes, = [e["saved_files"] for e in events if "saved_files" in e]
-        project, = folder.glob("Lab-*/*.eprj3")
-        for name, digest in hashes.items():
-            path = (project.parent / name).resolve()
-            require(path.is_relative_to(project.parent.resolve()) and
-                    sha256(path.read_bytes()).hexdigest() == digest, "源文件更改")
+        check_sources(folder, hashes)
+        require(load(folder / "pcb-drc.json") == single("drc"), "DRC 文件与事件不符")
         print("PASS 重开身份、网表、几何、DRC 记录、双会话回收和当前源文件摘要")
     for case in ("identity", "short", "polarity", "value", "owner", "duplicate", "missing", "wrong_fp"):
         s, b = deepcopy(sch), deepcopy(board)
@@ -71,5 +100,70 @@ def replay(folder, full=False):
     print("PASS 单网原始记录与两份网表一致，已拒绝 8 项变异。")
 
 
+def negative_checks(folder):
+    """只改临时副本。每种失败必须命中预期检查，防止无关异常冒充通过。"""
+    from tempfile import TemporaryDirectory
+    from shutil import copytree
+    from 单网导出核验 import check_exports
+
+    def rejected(action, diagnostic):
+        try:
+            action()
+        except ValueError as exc:
+            if diagnostic in str(exc):
+                return
+            raise
+        raise AssertionError("反例未拦截 " + diagnostic)
+
+    check_exports(folder / "exports", load(folder / "export-results.json"))
+    with TemporaryDirectory() as temp:
+        work = copytree(folder, Path(temp) / "样例")
+        log = work / "evidence.jsonl"
+        original = log.read_text(encoding="utf8")
+        for case, reason in (("line","一线一框"), ("layer","线宽异常"), ("end","线端不匹配"),
+                             ("outline","矩形板框异常"), ("empty","完整覆盖"), ("partial","完整覆盖")):
+            events = list(map(json.loads, original.splitlines()))
+            for e in events:
+                if e.get("step") in ("route","reopen-route") and "result" in e:
+                    result = e["result"]
+                    if case == "line":
+                        result["tracks"] = []
+                    elif case == "layer":
+                        result["tracks"][0]["layer"] = 2
+                    elif case == "end":
+                        result["tracks"][0]["end"][0] += 1
+                    elif case == "outline":
+                        result["outlines"][0]["polygon"][2] -= 1000
+                if "saved_files" in e:
+                    if case == "empty":
+                        e["saved_files"].clear()
+                    elif case == "partial":
+                        e["saved_files"].popitem()
+            log.write_text("".join(json.dumps(e)+"\n" for e in events), encoding="utf8")
+            rejected(lambda: replay(work, True), reason)
+        import csv
+        source = work / "exports/coordinates.tsv"
+        with source.open(encoding="utf-16", newline="") as f:
+            table = list(csv.reader(f,delimiter="\t"))
+        for axis in ("Pad X","Pad Y"):
+            for row in (1,2):
+                changed = deepcopy(table)
+                changed[row][changed[0].index(axis)] = "600mm"
+                with source.open("w",encoding="utf-16",newline="") as f:
+                    csv.writer(f,delimiter="\t").writerows(changed)
+                evidence = load(work / "export-results.json")
+                evidence["coordinates"]["sha256"] = sha256(source.read_bytes()).hexdigest()
+                rejected(lambda: check_exports(work / "exports", evidence), "1 脚坐标")
+    print("PASS 六个几何及摘要反例、四个重新计算摘要的坐标反例")
+
+
 if __name__ == "__main__":
-    replay(Path(sys.argv[1]), "--full" in sys.argv[2:])
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("folder",type=Path)
+    parser.add_argument("--full",action="store_true")
+    parser.add_argument("--negative",action="store_true")
+    args = parser.parse_args()
+    replay(args.folder, args.full or args.negative)
+    if args.negative:
+        negative_checks(args.folder)

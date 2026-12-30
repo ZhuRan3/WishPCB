@@ -40,9 +40,22 @@ def install():
         stream.write(payload)
 
 
+def entry(cwd):
+    """Read-only L1. Never turn missing evidence into an affirmative check."""
+    try:
+        check = subprocess.run([sys.executable, "-E", "-s", "-B", "-X", "utf8",
+            str(Path(__file__).with_name("workspace.py")), "Check-Workspace", "--level=L1"],
+            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+        if check.returncode:
+            return " H08 L1 入口检查失败，暂停相关工作并核对原件。"
+        return " L1 入口通过。" + schedule(cwd, "recover")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return " H08 启动或恢复检查未完成，须人工核对。"
+
+
 def schedule(cwd, op):
     parts = cwd.relative_to(ROOT).parts
-    if len(parts) < 2 or parts[0] != "06-硬件项目" or parts[1] == "00-想法与预研":
+    if len(parts) < 2 or parts[0] != "06-硬件项目" or parts[1] in ("00-想法与预研", "99-历史归档"):
         return ""
     folder = ROOT.joinpath(*parts[:2])
     readme = folder / "README.md"
@@ -72,27 +85,27 @@ def dispatch(data):
     cwd = cwd.resolve()
     event = data.get("hook_event_name")
     if event == "SessionStart":
-        return context(event, START + schedule(cwd, "recover"))
+        return context(event, START + entry(cwd))
     if event == "UserPromptSubmit":
         return context(event, "WishPCB H02/H03：实质研发输入由 S02 辨别来源，S04 更新问答，S17 核查。代答仅在明确模拟时启用。")
     if event == "SubagentStart":
-        return context(event, START + " H04 独立读依据，限分配范围；审查者只读，不能自签。")
+        return context(event, START + entry(cwd) + " H04 独立读依据，限分配范围；审查者只读，不能自签。")
     if event in ("PreToolUse", "PostToolUse"):
         tool = data.get("tool_input", {})
         cmd = (tool.get("command") or tool.get("cmd") or "") if isinstance(tool, dict) else ""
         if isinstance(cmd, list):
             cmd = " ".join(map(str, cmd))
-        if re.match(r"^\s*(rg|grep|select-string|get-content)\s", str(cmd), re.I):
+        if not re.search(r"[;&|\r\n`$()]", str(cmd)) and re.match(r"^\s*(rg|grep|select-string|get-content)\s", str(cmd), re.I):
             return {}
-        if not re.search(r"lceda-pro|easyeda-pro|eda_execution\.py|EDA执行层|隔离工程实验", str(cmd) + str(data.get("tool_name","")), re.I):
+        if not re.search(r"lceda-pro|easyeda-pro|eda_execution\.py|EDA执行层|隔离工程实验|器件实验|隔离导出", str(cmd) + str(data.get("tool_name","")), re.I):
             return {}
         msg = ("H05 S07 核对工程、会话、在途与权限。未核实不写入。" if event == "PreToolUse"
                else "H06 S07 回读持久化，S08 检查差异；超时转 H08，禁止盲目重放。")
         return context(event, msg)
     if event in ("PreCompact", "PostCompact"):
-        op = "recover" if event == "PostCompact" else "audit"
-        return {"systemMessage": ("WishPCB H10 重读原件。 " if op == "recover"
-                                  else "WishPCB H09 只读预检，需已有 checkpoint。 ") + schedule(cwd, op)}
+        if event == "PostCompact":
+            return {"systemMessage": "WishPCB H10 重读原件。" + entry(cwd)}
+        return {"systemMessage": "WishPCB H09 只读预检，需已有 checkpoint。" + schedule(cwd, "audit")}
     if event in ("Stop", "SubagentStop"):
         result = schedule(cwd, "audit")
         if not result:

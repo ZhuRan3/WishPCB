@@ -55,6 +55,12 @@ def check_exports(folder, results):
     require(all(xs[0]+0.5 < x < xs[1]-0.5 and ys[0]+0.5 < y < ys[1]-0.5
                 for x,y,_ in copper), "顶层焊盘或线端不在板框内侧 0.5 mm 安全范围")
     for ref, pair in (("R1", pads[:2]), ("LED1", pads[2:])):
+        # 本实验两个固定封装均为顶层零旋转。LED1 的 1 脚在右，R1 在左。
+        first = pair[1 if ref == "LED1" else 0]
+        for i, axis in enumerate(("Pad X", "Pad Y")):
+            value = coords[ref][axis]
+            require(value.endswith("mm") and abs(float(value[:-2]) - first[i]) <= 0.002,
+                    ref + " 的 1 脚坐标与铜层不符")
         for i, axis in enumerate(("Mid X", "Mid Y")):
             value = coords[ref][axis]
             require(value.endswith("mm") and
