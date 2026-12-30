@@ -50,6 +50,10 @@ with TemporaryDirectory() as tmp:
     with patch.object(wishpcb,"smoke"), patch.object(wishpcb.hook_status,"inspect",return_value=[]), \
          patch.object(subprocess,"call",side_effect=AssertionError("误启动 CLI")):
         assert wishpcb.launch(base,"start") == 1
+    with patch.object(wishpcb,"smoke"), patch.object(wishpcb.hook_status,"inspect",return_value=rows), \
+         patch.object(shutil,"which",return_value="fake-codex"), patch.object(subprocess,"call",return_value=0) as cli:
+        assert wishpcb.launch(base,"start") == 0
+        cli.assert_called_once_with(["fake-codex","-C",str(base.resolve())],cwd=base.resolve())
     config.write_text("{}",encoding="utf8")
     run("codex_hook.py","--install",fail=True)
     assert config.read_text(encoding="utf8") == "{}"
@@ -64,7 +68,7 @@ with TemporaryDirectory() as tmp:
         assert "H06" in str(hook("PostToolUse",cmd=cmd))
     assert "L1 入口通过" in str(hook("SessionStart"))
     (base/"AGENTS.md").rename(base/"held.md")
-    for e in ("SessionStart","PostCompact"):
+    for e in ("SessionStart","SubagentStart","PostCompact"):
         assert "H08" in str(hook(e))
     (base/"held.md").rename(base/"AGENTS.md")
     run("workspace.py","New-HardwareProject","--name",project.name,"--approval","仅隔离模拟")

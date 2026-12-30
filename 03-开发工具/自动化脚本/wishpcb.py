@@ -45,6 +45,8 @@ def launch(cwd, mode):
         if (len(parts) != 2 or parts[0] != "06-硬件项目" or
                 parts[1] in ("00-想法与预研", "99-历史归档") or not cwd.is_dir()):
             raise ValueError("只允许工作空间根或指定正式项目根")
+    if mode not in ("check","start","review"):
+        raise ValueError("未知启动方式")
     if mode != "check":
         hooks.install()
     if (not CONFIG.is_file() or CONFIG.resolve() != CONFIG or
@@ -68,7 +70,8 @@ def launch(cwd, mode):
     finally:
         check = hooks.schedule(cwd, "audit")
         print(check or "根目录收尾，请主控核对 S17。未自动签收。")
-    return rc or int(check.startswith("H08")) or hook_status.main(cwd)
+    final_status = hook_status.main(cwd)
+    return rc or int(check.startswith("H08")) or final_status
 
 
 if __name__ == "__main__":

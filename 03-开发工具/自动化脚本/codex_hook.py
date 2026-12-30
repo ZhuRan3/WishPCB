@@ -89,7 +89,7 @@ def dispatch(data):
     if event == "UserPromptSubmit":
         return context(event, "WishPCB H02/H03：实质研发输入由 S02 辨别来源，S04 更新问答，S17 核查。代答仅在明确模拟时启用。")
     if event == "SubagentStart":
-        return context(event, START + " H04 独立读依据，限分配范围；审查者只读，不能自签。")
+        return context(event, START + entry(cwd) + " H04 独立读依据，限分配范围；审查者只读，不能自签。")
     if event in ("PreToolUse", "PostToolUse"):
         tool = data.get("tool_input", {})
         cmd = (tool.get("command") or tool.get("cmd") or "") if isinstance(tool, dict) else ""

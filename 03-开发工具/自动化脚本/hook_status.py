@@ -53,7 +53,7 @@ def evaluate(rows, expected):
             state = "未加载"
         elif len(matching) != 1 or matching[0].get("command") != groups[0]["hooks"][0]["command"]:
             state = "重复或命令不符"
-        elif not matching[0].get("enabled"):
+        elif matching[0].get("enabled") is not True:
             state = "已禁用"
         elif matching[0].get("trustStatus") != "trusted":
             state = "等待审阅"
@@ -64,8 +64,8 @@ def evaluate(rows, expected):
 
 
 def main(cwd=ROOT):
-    if not CONFIG.is_file():
-        print("未生成项目配置")
+    if CONFIG.resolve() != CONFIG or not CONFIG.is_file():
+        print("项目配置缺失或路径被重定向")
         return 1
     expected = configuration()
     if json.loads(CONFIG.read_text(encoding="utf-8-sig")) != expected:
