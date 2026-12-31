@@ -21,6 +21,33 @@ class Case(unittest.TestCase):
             with self.assertRaises(ValueError):
                 review.simulation(name)
 
+    def test_layers(self):
+        from copy import deepcopy
+        parts=[]
+        for ref,(code,_,fp,*_) in review.PARTS.items():
+            pads=[dict(owner=ref,number=n,net=name) for n,name in review.endpoints(ref).items()]
+            parts.append(dict(id=ref,ref=ref,pads=pads,code=code,footprint=dict(name=fp)))
+        pcb=dict(netlist=dict(projectId="p",version="2.0.0",components={}),components=parts)
+        rows=[{},dict(step="post-eco-1",result=pcb,files={"p":"sha"}),
+              dict(step="post-eco-2",result=pcb,files={"p":"sha"})]
+        state={"project":"p"}
+        self.assertNotIn("document_ready",review.layers(rows,state,0))
+        diag=dict(ready="ready",names=list(review.NETS),total=0,physical=deepcopy(pcb))
+        rows.append(dict(step="diagnostic",result=diag,source={"p":"sha"}))
+        report=review.layers(rows,state,0)
+        self.assertEqual((report["net_names"],report["ratlines_page"],report["status"]),(4,0,"blocked"))
+        self.assertFalse(report["write_authorized"] or report["stage_approved"])
+        for change in (lambda r:r[-1]["source"].clear(),
+                       lambda r:r[-1]["result"]["names"].pop(),
+                       lambda r:r[-1]["result"].update(total=False),
+                       lambda r:r[-1]["result"]["physical"]["components"].pop(),
+                       lambda r:r[1]["result"]["components"][0].update(code="unknown"),
+                       lambda r:r[1]["result"]["components"][0].update(id="")):
+            altered=deepcopy(rows)
+            change(altered)
+            with self.assertRaises(ValueError):
+                review.layers(altered,state,0)
+
     def test_path(self):
         for name in ("../","eda-loop-../x","D:/other","eda-loop-x/"):
             with self.assertRaises(ValueError):

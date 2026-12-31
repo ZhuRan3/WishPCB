@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
 import webbrowser
 
-from loop_review import incident, simulation
+from loop_review import replay, simulation
 from rule_catalog import catalog
 from tool_registry import discover
 from tool_request import decode, ensure
@@ -52,7 +52,7 @@ def dispatch(data):
                     provider=url.hostname if url.scheme=="https" and all(os.getenv(k) for k in
                     ("WISHPCB_API_KEY","WISHPCB_MODEL")) else None)
     if action=="history":
-        return incident(data["sample"])
+        return replay(data["sample"])
     if action=="suggest":
         return propose(data["prompt"])
     ensure(type(data["fault"]) is bool,"非法选项")

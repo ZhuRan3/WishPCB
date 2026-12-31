@@ -16,7 +16,7 @@ output.warn{background:#fff0de;border-color:#b35b04}footer{padding:18px 0}label{
 @media(max-width:580px){article{padding:15px}nav{gap:15px}h1{font-size:22px}.board{padding:8px}}
 </style>
 <header><div><strong>◉　WishPCB</strong><small>本地核验台　/　只读工程</small></div></header>
-<main><nav><button class="active">改名演练</button><button>异常回放</button><button>规则与工具</button></nav>
+<main><nav><button class="active">改名演练</button><button>实测回放</button><button>规则与工具</button></nav>
 <section><h1>开关指示灯 · 四网回路</h1><small>模拟数据　/　只改 SW_OUT 的名称，锁定其余三网及全部端点</small>
 <article class="board"><svg viewBox="0 0 690 155" role="img" aria-label="电源接口、两脚开关、电阻和 LED 的模拟连接示意图">
 <g fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M56 55H166M166 55l51 -24M390 55h130m24 0h78v68H56"/>
@@ -26,7 +26,7 @@ output.warn{background:#fff0de;border-color:#b35b04}footer{padding:18px 0}label{
 <article><label>新网络名<input id="name" value="SWITCHED" maxlength="24"></label>
 <div class="row"><label><input id="fault" type="checkbox"> 注入错误，改动 LED_A 端点</label><button class="run" id="run">核验变更</button></div>
 <details><summary>使用模型建议名称</summary><p id="provider"></p><div id="ask" hidden><label>只发送下方文字，请勿输入机密信息<input id="prompt" maxlength="300"></label><button id="suggest">发送并获取建议</button></div></details></article></section>
-<section hidden><h1>复查同步超时</h1><p>只读取本机测试工程下的历史日志，不连接 EDA。</p><article><label>实验目录名<input id="sample" placeholder="eda-loop-… 或 eda-recovery-…"></label><button id="history" class="run">复算阻断原因</button></article></section>
+<section hidden><h1>复查同步与布线</h1><p>只读取本机测试工程下的历史日志，不连接 EDA。</p><article><label>实验目录名<input id="sample" placeholder="eda-loop-…、eda-recovery-… 或 eda-route-…"></label><button id="history" class="run">复算历史结果</button></article></section>
 <section hidden><h1>原生规则与工具</h1><article><h2>H07 核验阶段</h2><p id="tools"></p><label>查阅规则原文<select id="rules"></select></label><pre id="text"></pre></article></section>
 <output id="out" aria-live="polite">正在读取本地规则…</output><footer><small>无工程写入权 · 无阶段放行权 · 演练结果不代表实板验证</small></footer></main>
 <script nonce="@NONCE@">
@@ -47,13 +47,23 @@ async function send(data,done){
  if(!response.ok)throw Error()
  const result=await response.json()
  if(stamp===revision||data.action==='info')done(result)
- }catch{if(stamp===revision)show({rename:'核验未完成。请使用未占用的大写英文名称，可含数字和下划线，最长 24 位。',history:'未能确认该实验的超时证据，请检查本地日志。',suggest:'建议未通过，检查模型配置或手动输入。',info:'未能读取工作空间规则。'}[data.action],true)}
+ }catch{if(stamp===revision)show({rename:'核验未完成。请使用未占用的大写英文名称，可含数字和下划线，最长 24 位。',history:'未能确认该实验的回读证据，请检查本地日志。',suggest:'建议未通过，检查模型配置或手动输入。',info:'未能读取工作空间规则。'}[data.action],true)}
 }
 el('run').onclick=()=>send({action:'rename',name:el('name').value,fault:el('fault').checked},r=>{
  const ok=r.status==='matched'
  show(ok?'模拟通过 · SW_OUT → '+r.renamed[1]+'，其余三网保持一致。旧请求已失效。':'已阻断 · LED_A 的 PCB 端点有差异。请取消错误注入后重新核验。',!ok)
 })
-el('history').onclick=()=>send({action:'history',sample:el('sample').value},r=>show('已阻断 · '+r.reason+'。'+r.samples+' 次回读，4 个实体、8 个焊盘，网表 0 个器件。'+(r.stable?'快照一致。':'快照有变化。')+'操作状态未知，请勿重放。',true))
+el('history').onclick=()=>send({action:'history',sample:el('sample').value},r=>{
+ if(r.source==='route-log'){
+   show((r.status==='matched'?'历史核验通过':'历史核验未通过')+' · '+r.physical+' 个器件，'+r.segments+' 段走线，重开剩余飞线 '+r.remaining+' 条。\n电气与连通核验'+(r.electrical?'通过':'未通过')+'，PCB 文件格式错误 '+r.errors+' 项。仅复算历史副本，未授权投板。',r.status!=='matched')
+   return
+ }
+ const lines=['已阻断 · '+r.reason,r.samples+' 次回读 · '+(r.stable?'快照一致':'快照有变化'),
+  'PCB 实体 '+r.physical+' 个，焊盘 '+r.pads+' 个，网表器件 '+r.pcb_netlist+' 个。']
+ if(r.document_ready)lines.push('追加诊断 · 文档就绪，读到 '+r.net_names+' 个网络名，飞线首页 '+r.ratlines_page+' 条。文件摘要未变。')
+ lines.push('历史日志无法证明同步已结束。请保留现场，勿重复导入或关闭窗口。')
+ show(lines.join('\n'),true)
+})
 el('suggest').onclick=()=>send({action:'suggest',prompt:el('prompt').value},r=>{el('name').value=r.name;show('建议已填入，等待你核验。')})
 send({action:'info'},r=>{
  el('provider').textContent=r.provider?'接收方 · '+r.provider:'尚未配置模型。可以直接填写网络名。'
