@@ -94,6 +94,47 @@ def probe_evidence(rows,state,start,timeout):
     return current
 
 
+def observations(rows,timeout):
+    opened,=[r for r in rows if r.get("event")=="session_opened"]
+    ensure(opened["session"] and opened["fixture"],"缺少会话身份")
+    verified=dict(event="session_verified",session=opened["session"],fixture=opened["fixture"])
+    def success(row,command):
+        return row.get("command")==command and type(row.get("exit_code")) is int and row["exit_code"]==0
+
+    sequence=[]
+    saved=None
+    count=0
+    for i in range(timeout+1,len(rows)):
+        row=rows[i]
+        if "event" in row:
+            ensure(row==verified,"超时后会话或工程变化")
+        if "step" not in row:
+            continue
+        step=row["step"]
+        sequence.append(step)
+        if "result" not in row:
+            ensure(i+1<len(rows) and success(rows[i+1],"invoke"),"超时后查询未成功")
+            continue
+        if step=="diagnostic":
+            ensure(rows[i-2]=={"step":"diag-net"} and rows[i-4]=={"step":"diag-project"},"诊断失败")
+            continue
+        count+=1
+        ensure(i>=timeout+5 and step==f"post-eco-{count}" and rows[i-2]=={"step":step}
+               and success(rows[i-1],"invoke") and success(rows[i-3],"session list")
+               and rows[i-4]==verified,"回读顺序、身份或命令异常")
+        saved=row["files"]
+    expected=[]
+    for n in range(1,count+1):
+        if n==1:
+            expected.append("post-eco-project")
+        if n==3:
+            expected.append("late-project")
+        expected.extend([f"post-eco-{n}"]*2)
+    ensure(count in (2,3) and sequence in (expected,expected+["diag-project","diag-net","diagnostic"]),
+           "超时后存在未核实的步骤")
+    return opened["fixture"],saved
+
+
 def incident(sample):
     ensure(re.fullmatch(r"eda-(loop|recovery|probe)-[a-z0-9_-]+",sample), "非实验目录名")
     path = ROOT/sample/"evidence.jsonl"
@@ -107,7 +148,18 @@ def incident(sample):
                 and r.get("error_code")=="REQUEST_TIMEOUT" and r.get("execution_state")=="UNKNOWN_OR_STILL_RUNNING"]
     ensure(timeout==start+2 and rows[start+1].get("command")=="invoke"
            and type(rows[start+1].get("exit_code")) is int and rows[start+1]["exit_code"]!=0,"超时与原调用不对应")
+    fixture,snapshot=observations(rows,timeout)
     report=layers(rows,state,timeout)
+    index,=path.parent.glob("Lab-*/*.eprj3")
+    ensure(index.name==fixture and index.parent.name==index.stem and re.fullmatch("Lab-[a-f0-9]{10}",index.stem),
+           "实验工程不匹配")
+    from live_readback import hashes
+    keys={fixture,"pcb/PCB1.epcb2","sch/Schematic1/P1.esch2"}
+    paths={k:index.parent/k for k in keys}
+    ensure(all(p.resolve(strict=True)==p and p.is_file() for p in paths.values()),"实验文件重定向")
+    ensure(set(snapshot)==keys and hashes({k:p.read_bytes() for k,p in paths.items()})==snapshot,
+           "回读后磁盘内容变化")
+    report.update(disk_checked=True)
     if sample.startswith("eda-probe-"):
         saved=probe_evidence(rows,state,start,timeout)
         source_check(path.parent,saved)

@@ -75,6 +75,7 @@ el('history').onclick=()=>send({action:'history',sample:el('sample').value},r=>{
  }
  const lines=['已阻断 · '+r.reason,r.samples+' 次回读 · '+(r.stable?'快照一致':'快照有变化'),
   'PCB 实体 '+r.physical+' 个，焊盘 '+r.pads+' 个，网表器件 '+r.pcb_netlist+' 个。']
+ if(r.disk_checked)lines.push('回读顺序与会话记录一致，工程索引、原理图和 PCB 磁盘摘要与末次回读一致。')
  if(r.probe)lines.push('C2286 对照 · 原理图格式预检与 ERC 通过，磁盘摘要一致。PCB 同步未确认。')
  if(r.document_ready)lines.push('追加诊断 · 文档就绪，读到 '+r.net_names+' 个网络名，飞线首页 '+r.ratlines_page+' 条。文件摘要未变。')
  lines.push('历史日志无法证明同步已结束。请保留现场，勿重复导入或关闭窗口。')
