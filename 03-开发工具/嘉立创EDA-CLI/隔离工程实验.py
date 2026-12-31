@@ -18,6 +18,8 @@ ROOT = Path(__file__).resolve().parents[1] / "测试与实验" / "测试工程"
 
 
 class Experiment:
+    invocation_ms = 15000
+
     def __init__(self, executable, workdir):
         self.executable = executable
         self.workdir = workdir
@@ -72,7 +74,7 @@ class Experiment:
         with source.open("x", encoding="utf-8", newline="\n") as output:
             output.write(code)
         self.record(step=step)
-        args = ["invoke", "--session", session, "--code-file", source.as_posix(), "--timeout", "15000"]
+        args = ["invoke", "--session", session, "--code-file", source.as_posix(), "--timeout", str(self.invocation_ms)]
         if arguments is not None:
             args += ["--args", json.dumps(arguments, ensure_ascii=False)]
         return self.cli(*args)
