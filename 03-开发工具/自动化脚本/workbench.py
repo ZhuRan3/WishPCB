@@ -198,13 +198,40 @@ def server():
     return app
 
 
-if __name__=="__main__":
+def startup_check():
+    stage="核验台页面"
+    try:
+        page=Path(__file__).with_name("workbench.html").read_text("utf8")
+        ensure(all(key in page for key in ('@NONCE@','id="wish"','id="run"','id="rules"')),"页面不完整")
+        stage="H02 需求规则与技能"
+        ensure(intake_context(),"缺少需求依据")
+        stage="H07 规则与工具"
+        ensure("B09-008" in catalog(),"缺少异常恢复依据")
+        for fault,expected in ((False,"matched"),(True,"blocked")):
+            stage="锁定端点反例" if fault else "四网改名与旧请求失效"
+            result=simulation(fault=fault)
+            ensure(result["status"]==expected and result["old_request_rejected"] is True
+                   and result["write_authorized"] is False and result["stage_approved"] is False,"演练异常")
+    except (OSError,ValueError,RuntimeError,KeyError,TypeError,AttributeError,IndexError):
+        print(f"启动检查未通过（{stage}）。请完整解压同一版本，核对本地规则、技能与脚本后重试。")
+        return False
+    print("离线检查通过 · 页面、需求规则、四网改名和锁定端点阻断。未验证模型或 EDA。",flush=True)
+    return True
+
+
+def main(argv=None):
+    global CONNECTION
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--open",action="store_true")
     settings=parser.add_mutually_exclusive_group()
     settings.add_argument("--profile",action="store_true",help="允许加载 Windows 本机配置")
     settings.add_argument("--offline",action="store_true",help="忽略模型环境变量与本机配置")
-    args=parser.parse_args()
+    settings.add_argument("--check",action="store_true",help="仅离线自检，不加载模型配置或启动服务")
+    args=parser.parse_args(argv)
+    if not startup_check():
+        return 2
+    if args.check:
+        return 0
     CONNECTION=(None,"强制离线") if args.offline else connection(args.profile)
     with server() as app:
         url="http://"+app.host+"/"
@@ -215,3 +242,8 @@ if __name__=="__main__":
             app.serve_forever()
         except KeyboardInterrupt:
             pass
+    return 0
+
+
+if __name__=="__main__":
+    raise SystemExit(main())
