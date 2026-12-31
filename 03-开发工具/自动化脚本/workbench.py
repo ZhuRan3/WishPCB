@@ -83,7 +83,7 @@ def intake(prompt):
     for pair in result["parts"]:
         ensure(isinstance(pair,list) and len(pair)==2 and pair[0] in KINDS
                and isinstance(pair[1],str) and pair[1].strip(),"类别或原文不符")
-        items.append(dict(label=KINDS[pair[0]],text=pair[1]))
+        items.append(dict(kind=pair[0],label=KINDS[pair[0]],text=pair[1]))
     ensure("".join(i["text"] for i in items)==prompt,"原文变化")
     ensure(intake_context()==baseline,"需求依据已变化")
     return dict(status="draft",items=items,write_authorized=False,stage_approved=False)
@@ -121,7 +121,7 @@ def dispatch(data,session=None):
         rules=catalog()
         reg=discover("H07",["schematic","pcb","verify"])
         config,source=connection()
-        return dict(prefix=prefix,version=version,rules={k:v["text"] for k,v in rules.items()},
+        return dict(prefix=prefix,version=version,kinds=KINDS,rules={k:v["text"] for k,v in rules.items()},
                     tools=sorted(reg["tools"]),skills=sorted(reg["skills"]),
                     source=source,provider=urlsplit(config["WISHPCB_CHAT_URL"]).netloc if config else None,
                     model=config["WISHPCB_MODEL"] if config else None)
