@@ -269,12 +269,16 @@ def validate_prefix(prefix):
     return prefix
 
 
-def simulation(name="SWITCHED", fault=False, *, prefix=""):
+def validate_name(name,prefix):
     validate_prefix(prefix)
     ensure(isinstance(name,str) and name.startswith(prefix) and len(name)>len(prefix),
            "不满足命名前缀")
     ensure(isinstance(name,str) and re.fullmatch("[A-Z][A-Z0-9_]{0,23}",name)
            and name not in NETS, "请使用未占用的大写英文网络名")
+
+
+def simulation(name="SWITCHED", fault=False, *, prefix=""):
+    validate_name(name,prefix)
     def bundle(nets):
         target=dict(project="SIM-4",baseline=digest(nets),scope="four-nets")
         def snap(role):
