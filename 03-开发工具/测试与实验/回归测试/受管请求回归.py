@@ -88,6 +88,31 @@ class Gate(unittest.TestCase):
         with patch.object(gate, "discover", return_value=registry), self.assertRaises(gate.Rejected):
             gate.prepare(data)
 
+    def test_gate_dependencies(self):
+        for data in (batch(), nets()):
+            event, topics = gate.PROFILES[data["tool"]][:2]
+            registry = gate.discover(event, topics)
+            request = gate.prepare(data)
+            def unavailable(r):
+                r["tools"]["request.prepare"]["state"] = "unavailable"
+            def drift(r):
+                files = r["tools"]["request.prepare"]["files"]
+                files[next(k for k in files if k.endswith("tool_registry.py"))] = "changed"
+            def retired(r):
+                r["skills"]["S17"]["status"] = "计划中"
+            def missing(r):
+                del r["tools"]["request.prepare"]
+            for change in (unavailable, drift, retired, missing):
+                modified = deepcopy(registry)
+                change(modified)
+                with self.subTest(tool=data["tool"], change=change.__name__), patch.object(
+                        gate, "discover", return_value=modified), self.assertRaises(gate.Rejected):
+                    gate.prepare(data)
+            modified = deepcopy(registry)
+            modified["skills"]["S17"]["sha256"] = "changed"
+            with patch.object(gate, "discover", side_effect=[registry, modified]), self.assertRaises(gate.Rejected):
+                gate.execute(data, request)
+
     def test_json(self):
         for raw in ['{"x":1,"x":2}', '{"x":NaN}', '[]']:
             with self.assertRaises(ValueError):

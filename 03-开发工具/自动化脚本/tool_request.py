@@ -8,10 +8,23 @@ import sys
 import check_nets
 import reconcile_batch
 from reconcile_batch import label, unique
-from tool_registry import discover
+from tool_registry import TOOLS, discover
 from rule_catalog import read, ROOT
 
 GATE = Path(__file__).resolve().relative_to(ROOT)
+
+
+# 常驻核验台不能把启动后更新的源码当作进程已加载的实现。
+def startup_files():
+    entry = TOOLS["request.prepare"]
+    try:
+        return {path.as_posix(): sha256(read(ROOT, path).encode()).hexdigest()
+                for path in (GATE, *entry.dependencies)}
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
+STARTUP_FILES = startup_files()
 
 
 # 只调用显式导入的纯比较函数，注册表中的路径或参数从不作为命令执行。
@@ -69,13 +82,20 @@ def prepare(bundle):
         if tool == "nets.compare":
             ensure(snapshot.get("role") == role, "网表角色错位")
     registry = discover(event, topics)
+    gate = registry["tools"].get("request.prepare")
+    audit = registry["skills"].get("S17")
+    ensure(gate and gate.get("state") == "present" and gate.get("path") == GATE.as_posix()
+           and gate.get("skill") == "S17" and audit and audit.get("status") == "试运行",
+           "受管入口或审计技能不可用")
+    ensure(STARTUP_FILES and gate.get("files") == STARTUP_FILES,
+           "受管入口或依赖已变化，请核对来源并重启宿主")
     entry = registry["tools"].get(tool)
     ensure(entry and entry["state"] == "present", "入口或依赖不可用")
     skill = registry["skills"][entry["skill"]]
     ensure(skill["status"] == "试运行", "技能状态不符")
     return dict(version="1", tool=tool, task=bundle["task"], event=event,
                 context=registry["context_digest"], input_digest=digest(bundle),
-                implementation=digest([entry, skill, read(ROOT, GATE)]), operation="offline.compare")
+                implementation=digest([entry, skill, gate, audit]), operation="offline.compare")
 
 
 def execute(bundle, request):
