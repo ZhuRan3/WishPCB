@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
 import webbrowser
 
-from loop_review import replay, simulation, validate_prefix
+from loop_review import format_sample, replay, simulation, validate_prefix
 from rule_catalog import catalog
 from tool_registry import discover
 from tool_request import decode, ensure
@@ -113,7 +113,7 @@ def dispatch(data,session=None):
     session=session or SessionRules()
     prefix,version=session.read()
     action=data["action"]
-    fields={"preferences":{"prefix","version"},"info":set(),"rename":{"name","fault"},"history":{"sample"},"suggest":{"prompt"},"intake":{"prompt"}}
+    fields={"preferences":{"prefix","version"},"info":set(),"rename":{"name","fault"},"history":{"sample"},"format_sample":set(),"suggest":{"prompt"},"intake":{"prompt"}}
     ensure(action in fields and set(data)==fields[action]|{"action"},"输入不符")
     if action=="preferences":
         return session.update(data["prefix"],data["version"])
@@ -125,6 +125,8 @@ def dispatch(data,session=None):
                     tools=sorted(reg["tools"]),skills=sorted(reg["skills"]),
                     source=source,provider=urlsplit(config["WISHPCB_CHAT_URL"]).netloc if config else None,
                     model=config["WISHPCB_MODEL"] if config else None)
+    if action=="format_sample":
+        return format_sample()
     if action=="history":
         return replay(data["sample"])
     if action=="intake":

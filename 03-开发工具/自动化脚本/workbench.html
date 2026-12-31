@@ -26,7 +26,10 @@ output.warn{background:#fff0de;border-color:#b35b04}footer{padding:18px 0}label{
 <article><p id="activeRule"></p><label>新网络名<input id="name" value="SWITCHED" maxlength="24"></label>
 <div class="row"><label><input id="fault" type="checkbox"> 注入错误，改动 LED_A 端点</label><button class="run" id="run">核验变更</button></div>
 <details><summary>模型接入与命名建议</summary><p id="provider"></p><div id="ask" hidden><label>只发送下方文字，请勿输入机密信息<input id="prompt" maxlength="300"></label><button id="suggest">发送并获取建议</button></div></details></article></section>
-<section hidden><h1>复查同步与布线</h1><p>只读本机实验日志。布线和封装对照还会核对实验文件摘要，不连接 EDA。</p><article><label>实验目录名<input id="sample" placeholder="eda-loop-…、eda-recovery-…、eda-probe-… 或 eda-route-…"></label><button id="history" class="run">复算历史结果</button></article></section>
+<section hidden><h1>复查同步与布线</h1><article><h2>随包样例 · C2290 四网布线</h2>
+<p>没有本机实验日志也能试。根据器件实验报告中的格式回执，核对错误计数与缺失字段。不会启动 EDA。</p>
+<button id="example" class="run">复算格式回执</button></article>
+<article><h2>本机完整回放</h2><p>需要原机实验日志与对应文件，仅读取，不连接 EDA。</p><label>实验目录名<input id="sample" placeholder="eda-loop-…、eda-recovery-…、eda-probe-… 或 eda-route-…"></label><button id="history" class="run">复算历史结果</button></article></section>
 <section hidden><h1>原生规则与工具</h1>
 <article><h2>本次演练的命名偏好</h2>
 <label>新网络名前缀<input id="prefix" placeholder="如 PWR_" maxlength="9" autocomplete="off"></label>
@@ -71,11 +74,21 @@ async function send(data,done){
  if(!response.ok)throw Error()
  const result=await response.json()
  if(stamp===revision||data.action==='info')done(result)
- }catch{if(stamp===revision)show({intake:'未生成草稿。请核对输入、模型配置与本地规则。模型改写或遗漏原文时会被拒绝。',preferences:'应用失败。请检查前缀格式，若其他页面已修改设置请刷新。',rename:'核验未完成。请检查当前前缀和网络名，使用未占用的大写名称，最长 24 位。',history:'未能确认该实验的回读证据，请检查本地日志。',suggest:'建议未通过，检查模型配置或手动输入。',info:'未能读取工作空间规则。'}[data.action],true)}
+ }catch{if(stamp===revision)show({format_sample:'无法核对回执摘录。请检查器件实验报告与核验台是否来自同一版本。',intake:'未生成草稿。请核对输入、模型配置与本地规则。模型改写或遗漏原文时会被拒绝。',preferences:'应用失败。请检查前缀格式，若其他页面已修改设置请刷新。',rename:'核验未完成。请检查当前前缀和网络名，使用未占用的大写名称，最长 24 位。',history:'未能确认该实验的回读证据，请检查本地日志。',suggest:'建议未通过，检查模型配置或手动输入。',info:'未能读取工作空间规则。'}[data.action],true)}
 }
 el('run').onclick=()=>send({action:'rename',name:el('name').value,fault:el('fault').checked},r=>{
  const ok=r.status==='matched'
  show(ok?'模拟通过 · SW_OUT → '+r.renamed[1]+'，其余三网保持一致。旧请求已失效。':'已阻断 · LED_A 的 PCB 端点有差异。请取消错误注入后重新核验。',!ok)
+})
+el('example').onclick=()=>send({action:'format_sample'},r=>{
+ const counts=new Map()
+ for(const pair of r.fields){
+  const field=pair.join('.')
+  counts.set(field,(counts.get(field)||0)+1)
+ }
+ show(['格式阻断 · 器件实验报告摘录','错误 '+r.errors+' 项，警告 '+r.warnings+' 项，信息 '+r.info+' 项。',
+  ...Array.from(counts,([field,n])=>'缺少 '+field+' × '+n),
+  '即使电气检查通过，格式缺项仍需解决。本次未复验工程、布线或 DRC。'].join('\n'),true)
 })
 el('history').onclick=()=>send({action:'history',sample:el('sample').value},r=>{
  if(r.source==='route-log'){
