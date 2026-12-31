@@ -12,6 +12,27 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"自动化脚本"))
 import workbench as w
 
 
+class Startup(unittest.TestCase):
+    def test_check_only(self):
+        with patch.object(w,"connection") as config,patch.object(w,"server") as server, patch.object(
+                w.webbrowser,"open") as browser,patch.object(w,"build_opener") as provider:
+            self.assertEqual(w.main(["--check"]),0)
+            for call in (config,server,browser,provider):
+                call.assert_not_called()
+
+    def test_fail_closed(self):
+        with patch.object(w,"connection") as config,patch.object(w,"server") as server:
+            with patch.object(w,"intake_context",side_effect=ValueError("private")):
+                with patch("builtins.print") as output:
+                    self.assertEqual(w.main(["--profile","--open"]),2)
+                    self.assertNotIn("private",str(output.call_args_list))
+            with patch.object(w,"simulation",return_value=dict(
+                    status="matched",old_request_rejected=True,write_authorized=False,stage_approved=False)):
+                self.assertEqual(w.main(["--check"]),2)
+            config.assert_not_called()
+            server.assert_not_called()
+
+
 class Review(unittest.TestCase):
     def setUp(self):
         self.app=w.server()
