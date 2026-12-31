@@ -72,6 +72,16 @@ document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{
  document.querySelectorAll('nav button').forEach(c=>c.classList.toggle('active',c===b))
  show(['演练只比较模拟快照。','历史回放不能确认当前操作是否结束。','展示规则主条款，专项补充请查阅原文。','H02 · 仅整理原话。分类需要你复核，不代表确认、立项或写入授权。'][i])
 })
+const hints={
+ name:'核验未完成。请检查命名前缀，使用未占用的大写名称，最长 24 位。',
+ workspace:'本地规则或工具核验失败。请先保留草稿，核对工作空间版本，运行 WishPCB-Web.cmd --check 后重启核验台。',
+ prompt:'请填写 1 至 300 字的内容，不要输入密钥或隐私。',
+ offline:'当前未启用模型。可离线手动处理，或核对配置后重启核验台。',
+ credentials:'模型服务拒绝访问。请在本机检查凭据与模型权限，不要把密钥粘贴到页面。',
+ limit:'模型服务限流或额度不足。请核对用量，未自动重试。',
+ connection:'未能正常取得模型响应。请核对接收地址、连接和服务状态。请求可能已送达，未自动重试。',
+ response:'模型响应过大或格式不兼容。请核对 Chat Completions 接口，或改用手动输入。'
+}
 async function send(data,done){
  const stamp=++revision;show('正在核对…')
  try{
@@ -83,6 +93,13 @@ async function send(data,done){
    show('命名规则已变化，已同步当前设置。本次结果未采用，请核对后手动重试。模型请求不会自动重发。',true)
   }
   return
+ }
+ if(response.status===400){
+  const {reason}=await response.json()
+  if(Object.prototype.hasOwnProperty.call(hints,reason)){
+   if(stamp===revision)show(hints[reason],true)
+   return
+  }
  }
  if(!response.ok)throw Error()
  const result=await response.json()

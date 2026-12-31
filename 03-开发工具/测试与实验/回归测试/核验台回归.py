@@ -77,6 +77,40 @@ class Review(unittest.TestCase):
         self.assertEqual(self.post(dict(change,prefix="",version=1))[0],200)
         self.assertEqual(self.post(dict(req,version=2))[0],200)
 
+    def test_safe_errors(self):
+        from urllib.error import HTTPError
+        import tool_request
+        rename=dict(action="rename",name="GOOD",fault=False,version=0)
+        suggest=dict(action="suggest",prompt="PRIVATE",version=0)
+        def rejected(data,reason):
+            code,r=self.post(data)
+            self.assertEqual(code,400)
+            self.assertEqual(r,dict(status="rejected",reason=reason,write_authorized=False,stage_approved=False))
+        rejected(dict(rename,name="VIN"),"name")
+        with patch.object(tool_request,"STARTUP_FILES",{"PRIVATE":"changed"}):
+            rejected(rename,"workspace")
+        with patch.object(w,"connection",return_value=(None,"PRIVATE")):
+            rejected(suggest,"offline")
+        with patch.dict(w.os.environ,WISHPCB_CHAT_URL="https://example.invalid/chat",
+                        WISHPCB_MODEL="fake",WISHPCB_API_KEY="PRIVATE"),patch.object(w,"build_opener") as op:
+            call=op.return_value.open
+            rejected(dict(suggest,prompt="  "),"prompt")
+            call.assert_not_called()
+            for error,reason in [(TimeoutError("PRIVATE"),"connection"),
+                                 (HTTPError("PRIVATE",401,"PRIVATE",{},None),"credentials"),
+                                 (HTTPError("PRIVATE",429,"PRIVATE",{},None),"limit"),
+                                 (HTTPError("PRIVATE",503,"PRIVATE",{},None),"connection")]:
+                call.side_effect=error
+                rejected(suggest,reason)
+                call.assert_called_once()
+                call.reset_mock()
+            call.side_effect=None
+            for raw in (b"PRIVATE",b"{}",b"A"*65537):
+                call.return_value=BytesIO(raw)
+                rejected(suggest,"response")
+            with patch.object(w,"intake_context",side_effect=ValueError("PRIVATE")):
+                rejected(dict(action="intake",prompt="PRIVATE"),"workspace")
+
     def test_stale_rules(self):
         change=dict(action="preferences",prefix="PWR_",version=0)
         self.assertEqual(self.post(change)[0],200)
