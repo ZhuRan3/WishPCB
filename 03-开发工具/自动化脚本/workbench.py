@@ -90,6 +90,10 @@ def intake(prompt):
     return dict(status="draft",items=items,write_authorized=False,stage_approved=False)
 
 
+class StaleRules(ValueError):
+    """仅提示重新核对，不自动重试。"""
+
+
 class SessionRules:
     """仅限此进程内的 SIM。设置变化使进行中的旧结果失效。"""
     def __init__(self):
@@ -101,10 +105,16 @@ class SessionRules:
         with self.lock:
             return self.prefix,self.version
 
+    def check_version(self,version):
+        # 持锁调用，避免版本核对和修改之间插入其他页面的更新。
+        ensure(type(version) is int and version>=0,"版本无效")
+        if version!=self.version:
+            raise StaleRules()
+
     def update(self,prefix,version):
         validate_prefix(prefix)
         with self.lock:
-            ensure(type(version) is int and version==self.version,"设置已变化")
+            self.check_version(version)
             self.prefix=prefix
             self.version+=1
             return dict(prefix=prefix,version=self.version)
@@ -130,13 +140,13 @@ def workflow(event,titles):
 
 def dispatch(data,session=None):
     session=session or SessionRules()
-    prefix,version=session.read()
     action=data["action"]
-    fields={"preferences":{"prefix","version"},"info":set(),"rename":{"name","fault"},"history":{"sample"},"format_sample":set(),"workflow":{"event"},"suggest":{"prompt"},"intake":{"prompt"}}
+    fields={"preferences":{"prefix","version"},"info":set(),"rename":{"name","fault","version"},"history":{"sample"},"format_sample":set(),"workflow":{"event"},"suggest":{"prompt","version"},"intake":{"prompt"}}
     ensure(action in fields and set(data)==fields[action]|{"action"},"输入不符")
     if action=="preferences":
         return session.update(data["prefix"],data["version"])
     if action=="info":
+        prefix,version=session.read()
         rules=catalog()
         titles=workflow_titles()
         current=workflow("H07",titles)
@@ -153,6 +163,9 @@ def dispatch(data,session=None):
         return replay(data["sample"])
     if action=="intake":
         return intake(data["prompt"])
+    with session.lock:
+        session.check_version(data["version"])
+        prefix=session.prefix
     if action=="suggest":
         result=propose(data["prompt"])
         if not result["name"].startswith(prefix):
@@ -161,7 +174,8 @@ def dispatch(data,session=None):
     else:
         ensure(type(data["fault"]) is bool,"非法选项")
         result=simulation(data["name"],data["fault"],prefix=prefix)
-    ensure(session.read()==(prefix,version),"设置已变化，请刷新")
+    with session.lock:
+        session.check_version(data["version"])
     return result
 
 
@@ -209,6 +223,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             result=dispatch(decode(raw.decode("utf8")),self.server.rules)
             body=json.dumps(dict(result,write_authorized=False,stage_approved=False)).encode()
+        except StaleRules:
+            prefix,version=self.server.rules.read()
+            return self.reply(409,json.dumps(dict(status="stale",prefix=prefix,version=version,
+                              write_authorized=False,stage_approved=False)).encode())
         except Exception:
             return self.reply(400,b'{"status":"rejected"}')
         self.reply(200,body)

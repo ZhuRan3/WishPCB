@@ -59,7 +59,7 @@ class Review(unittest.TestCase):
     def test_review(self):
         self.assertIn("B09-008",self.post({"action":"info"})[1]["rules"])
         for fault,status in [(False,"matched"),(True,"blocked")]:
-            code,r=self.post(dict(action="rename",name="POWER_SW",fault=fault))
+            code,r=self.post(dict(action="rename",name="POWER_SW",fault=fault,version=0))
             self.assertEqual((code,r["status"],r["write_authorized"],r["stage_approved"]),(200,status,False,False))
 
     def test_rules(self):
@@ -67,15 +67,38 @@ class Review(unittest.TestCase):
         self.assertEqual(self.post(dict(change,write_authorized=True))[0],400)
         self.assertEqual(self.post(dict(change,prefix="unsafe"))[0],400)
         self.assertEqual(self.post(change)[0],200)
-        self.assertEqual(self.post(change)[0],400)
-        req=dict(action="rename",name="TEST",fault=False)
+        self.assertEqual(self.post(change)[0],409)
+        req=dict(action="rename",name="TEST",fault=False,version=1)
         self.assertEqual(self.post(req)[0],400)
         self.assertEqual(self.post(dict(req,prefix=""))[0],400)
         valid=dict(req,name="PWR_TEST")
         self.assertEqual(self.post(valid)[1]["status"],"matched")
         self.assertEqual(self.post(dict(valid,fault=True))[1]["status"],"blocked")
         self.assertEqual(self.post(dict(change,prefix="",version=1))[0],200)
-        self.assertEqual(self.post(req)[0],200)
+        self.assertEqual(self.post(dict(req,version=2))[0],200)
+
+    def test_stale_rules(self):
+        change=dict(action="preferences",prefix="PWR_",version=0)
+        self.assertEqual(self.post(change)[0],200)
+        with patch.object(w,"propose") as model,patch.object(w,"simulation") as sim:
+            for req in (dict(action="suggest",prompt="private"),dict(action="rename",name="PWR_X",fault=False)):
+                self.assertEqual(self.post(req)[0],400)
+                self.assertEqual(self.post(dict(req,version=True))[0],400)
+                code,r=self.post(dict(req,version=0))
+                self.assertEqual((code,r["status"],r["prefix"],r["version"]),(409,"stale","PWR_",1))
+                self.assertNotIn("private",str(r))
+                self.assertFalse(r["stage_approved"] or r["write_authorized"])
+            model.assert_not_called()
+            sim.assert_not_called()
+        def delayed(prompt):
+            self.app.rules.update("",1)
+            return dict(name="PRIVATE")
+        with patch.object(w,"propose",side_effect=delayed) as model:
+            code,r=self.post(dict(action="suggest",prompt="switch",version=1))
+            self.assertEqual((code,r["version"],r["prefix"]),(409,2,""))
+            self.assertNotIn("PRIVATE",str(r))
+            model.assert_called_once()
+        self.assertEqual(self.post(dict(action="rename",name="NEW",fault=False,version=0))[0],409)
 
     def test_workflow(self):
         with patch.object(w,"connection") as config,patch.object(w,"simulation") as simulate:
@@ -179,7 +202,7 @@ class Review(unittest.TestCase):
             for value,code in [("SW_SUPPLY",200),("VIN",400),("run()",400)]:
                 mock.return_value.open.return_value=BytesIO(json.dumps(
                     dict(choices=[dict(message=dict(content=value))])).encode())
-                self.assertEqual(self.post(dict(action="suggest",prompt="switch"))[0],code)
+                self.assertEqual(self.post(dict(action="suggest",prompt="switch",version=0))[0],code)
                 sent=json.loads(mock.return_value.open.call_args.args[0].data)
                 self.assertEqual(set(sent),{"messages","model"})
                 self.assertEqual(sent["messages"][1],dict(role="user",content="switch"))
