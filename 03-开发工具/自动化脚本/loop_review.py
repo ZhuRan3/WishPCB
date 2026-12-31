@@ -8,7 +8,46 @@ import sys
 
 from tool_request import decode, digest, execute, prepare, Rejected, ensure
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"嘉立创EDA-CLI"))
-from switch_loop import NETS, ROOT, verify, endpoints
+from switch_loop import NETS, ROOT, PARTS, verify, endpoints
+
+
+def physical(raw,project):
+    ensure(raw["netlist"]["projectId"]==project and raw["netlist"]["version"]=="2.0.0","工程错配")
+    parts=raw["components"]
+    ensure(sorted(c["ref"] for c in parts)==sorted(PARTS),"实体不符")
+    ensure(len({c["id"] for c in parts})==len(parts) and all(c["id"] for c in parts),"重复实体标识")
+    for c in parts:
+        ref=c["ref"]
+        ensure(c["code"]==PARTS[ref][0] and c["footprint"]["name"]==PARTS[ref][2],"物料或封装变化")
+        ensure(all(p["owner"]==c["id"] for p in c["pads"]) and
+                sorted((p["number"],p["net"]) for p in c["pads"])==sorted(endpoints(ref).items()),
+                "实体端点不符")
+    return len(parts),sum(len(c["pads"]) for c in parts)
+
+
+def layers(rows,state,timeout):
+    snapshots=[r for r in rows[timeout+1:] if re.fullmatch("post-eco-[0-9]+",r.get("step","")) and "result" in r]
+    ensure(len(snapshots)>=2,"至少两次独立回读")
+    ensure(len({r["step"] for r in snapshots})==len(snapshots),"重复回读编号")
+    for row in snapshots:
+        raw=row["result"]
+        parts,pads=physical(raw,state["project"])
+        ensure(raw["netlist"]["components"]=={},"非空网表须另行诊断")
+    stable=len({digest([r["result"],r["files"]]) for r in snapshots})==1
+    report=dict(status="blocked",source="local-log",reason="ECO 超时，实体与网表不一致",
+                samples=len(snapshots),stable=stable,physical=parts,pads=pads,pcb_netlist=0,
+                in_flight="unknown",write_authorized=False,stage_approved=False)
+    diagnostic=[r for r in rows[timeout+1:] if r.get("step")=="diagnostic" and "result" in r]
+    if diagnostic:
+        latest=diagnostic[-1]
+        item=latest["result"]
+        ensure(item["physical"]==snapshots[-1]["result"] and latest["source"]==snapshots[-1]["files"],
+               "诊断时实体、网表或文件变化，停止沿用旧结论")
+        ensure(item["ready"]=="ready" and sorted(item["names"])==sorted(NETS),"就绪状态或网络集合变化")
+        ensure(type(item["total"]) is int and item["total"]>=0,"飞线读数异常")
+        report.update(document_ready=True,net_names=len(item["names"]),ratlines_page=item["total"],
+                      source_consistent=True)
+    return report
 
 
 def incident(sample):
@@ -22,24 +61,71 @@ def incident(sample):
     start, = [i for i,r in enumerate(rows) if r.get("step")=="eco"]
     timeout, = [i for i,r in enumerate(rows) if i>start and r.get("command")=="invoke"
                 and r.get("error_code")=="REQUEST_TIMEOUT" and r.get("execution_state")=="UNKNOWN_OR_STILL_RUNNING"]
-    snapshots = [r for r in rows[timeout+1:] if re.fullmatch("post-eco-[0-9]+",r.get("step","")) and "result" in r]
-    ensure(len(snapshots)>=2, "至少两次独立回读")
-    ensure(len({r["step"] for r in snapshots})==len(snapshots), "重复回读编号")
-    for row in snapshots:
-        raw = row["result"]
-        ensure(raw["netlist"]["projectId"]==state["project"], "工程错配")
-        ensure(raw["netlist"]["components"]=={}, "非空网表须另行诊断")
-        parts = raw["components"]
-        ensure(sorted(c["ref"] for c in parts)==["J1","LED1","R1","SW1"], "实体不符")
-        for c in parts:
-            ensure(all(p["owner"]==c["id"] for p in c["pads"]) and
-                   sorted((p["number"],p["net"]) for p in c["pads"])==sorted(endpoints(c["ref"]).items()),
-                   "实体端点不符")
-    stable = len({digest([r["result"],r["files"]]) for r in snapshots})==1
+    report=layers(rows,state,timeout)
     ensure(rows==[decode(line) for line in path.read_text("utf8").splitlines()], "日志变化")
-    return dict(status="blocked", source="local-log", reason="ECO 超时，实体与网表不一致",
-                samples=len(snapshots), stable=stable, physical=4, pads=8, pcb_netlist=0,
-                in_flight="unknown", write_authorized=False, stage_approved=False)
+    return report
+
+
+def route_report(rows):
+    from route_loop import (SPEC, geometry, PATHS, endpoints as check_pads, clean,
+                            compare as compare_loop)
+    entries=[r for r in rows if "result" in r and "step" in r]
+    expected=["before-sch","before-pcb","initial-geometry","trial","trial-check","rest","save",
+              "after","drc","reopen-sch","reopen-pcb","reopened","again-drc"]
+    ensure([r["step"] for r in entries]==expected,"回读链不完整")
+    results={r["step"]:r["result"] for r in entries}
+    ensure([r["event"] for r in rows if r.get("event") in {"session_opened","session_closed"}]
+           ==["session_opened","session_closed"]*2,"会话回收证据不完整")
+    ensure(all(r["other_sessions_unchanged"] is True for r in rows if r.get("event")=="session_closed"),
+           "其他会话变化")
+    original,reopened=[r["project"] for r in rows if r.get("step") in ("initial","reopen") and "project" in r]
+    ensure(original==reopened and original["ready"] is True,"身份变化")
+    initial,=[r["initial_files"] for r in rows if "initial_files" in r]
+    saved,=[r["saved_files"] for r in rows if "saved_files" in r]
+    index,=[k for k in initial if k.endswith(".eprj3")]
+    changes={k for k in initial if initial[k]!=saved.get(k)}
+    ensure(initial.keys()==saved.keys() and "pcb/PCB1.epcb2" in changes and changes<={"pcb/PCB1.epcb2",index},
+           "文件范围变化")
+    ensure(results["save"] is True and results["before-sch"]["netlist"]==results["reopen-sch"]["netlist"]
+           and results["before-pcb"]==results["reopen-pcb"],"重开器件变化")
+    check_pads(results["reopen-pcb"])
+    receipt=compare_loop(original["project"],digest(saved),results["reopen-sch"]["netlist"],
+                         results["reopen-pcb"],SPEC)
+    proof,=[r for r in rows if "receipt" in r]
+    prior=proof["receipt"]
+    ensure(prior["status"]=="matched" and prior["write_authorized"] is False and prior["stage_approved"] is False
+           and prior["detail"]==receipt["detail"] and prior["request"]["input_digest"]==receipt["request"]["input_digest"],
+           "端点证据不一致")
+    start=results["initial-geometry"]
+    ensure(start["remaining"]==4 and start["more"] is False and not start["lines"] and not start["outlines"],"起点")
+    for step in ("trial","trial-check"):
+        geometry(results[step],{"SW_OUT":PATHS["SW_OUT"]})
+    ensure(results["trial-check"]["remaining"]==3 and results["trial-check"]["more"] is False,"试线变化")
+    for step in ("rest","after","reopened"):
+        geometry(results[step],PATHS)
+    passed=clean(results["after"],results["drc"]) and clean(results["reopened"],results["again-drc"])
+    ensure(proof["passed"] is passed,"DRC 回执异常")
+    check=rows[-1]
+    ensure(check.get("event")=="pcb_format" and check["files"]==saved,"缺少同版格式结果")
+    errors=check["report"]["summary"]["error"]
+    ensure(type(errors) is int and errors>=0,"格式记录异常")
+    valid=check["report"]["ok"] is True and errors==0
+    return dict(source="route-log",status="matched" if passed and valid else "blocked",
+                pcb_format=valid,errors=errors,electrical=passed,
+                segments=len(results["reopened"]["lines"]),remaining=results["reopened"]["remaining"],
+                physical=len(results["reopen-pcb"]["components"]),write_authorized=False,stage_approved=False)
+
+
+def replay(sample):
+    if not sample.startswith("eda-route-"):
+        return incident(sample)
+    ensure(re.fullmatch("eda-route-[a-z0-9_-]+",sample),"目录异常")
+    path=ROOT/sample/"evidence.jsonl"
+    ensure(path.resolve(strict=True)==path and path.stat().st_size<8000000,"路径异常")
+    raw=path.read_bytes()
+    result=route_report([decode(line) for line in raw.decode("utf8").splitlines()])
+    ensure(raw==path.read_bytes(),"日志变化")
+    return result
 
 
 def simulation(name="SWITCHED", fault=False):
@@ -79,6 +165,6 @@ if __name__=="__main__":
     mode.add_argument("--sample")
     mode.add_argument("--simulate")
     args=parser.parse_args()
-    report=incident(args.sample) if args.sample else simulation(args.simulate)
+    report=replay(args.sample) if args.sample else simulation(args.simulate)
     print(json.dumps(report,ensure_ascii=False))
     sys.exit(0 if report["status"]=="matched" else 2)
