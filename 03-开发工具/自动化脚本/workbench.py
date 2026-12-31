@@ -14,6 +14,18 @@ from loop_review import replay, simulation
 from rule_catalog import catalog
 from tool_registry import discover
 from tool_request import decode, ensure
+from provider_profile import resolve
+
+CONNECTION=None
+
+
+def connection(use_profile=False):
+    if CONNECTION is not None:
+        return CONNECTION
+    try:
+        return resolve(use_profile)
+    except (OSError,KeyError,ValueError,TypeError,AttributeError):
+        return None,"配置异常，已停用模型"
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -23,15 +35,17 @@ class NoRedirect(HTTPRedirectHandler):
 
 def propose(prompt):
     ensure(isinstance(prompt,str) and 0<len(prompt.strip())<=300,"范围")
-    endpoint=os.environ["WISHPCB_CHAT_URL"]
+    config,_=connection()
+    ensure(config is not None,"未配置")
+    endpoint=config["WISHPCB_CHAT_URL"]
     url=urlsplit(endpoint)
     ensure(url.scheme=="https" and url.hostname and not (url.username or url.password or url.query or url.fragment),
            "需要固定的 HTTPS 地址")
-    payload=dict(model=os.environ["WISHPCB_MODEL"],messages=[
+    payload=dict(model=config["WISHPCB_MODEL"],messages=[
         dict(role="system",content="仅为 SW_OUT 提议一个新的英文网络名。只返回大写英文数字下划线，首字母英文，最长24字符。"),
         dict(role="user",content=prompt)])
     request=Request(endpoint,data=json.dumps(payload).encode(),headers={
-        "Authorization":"Bearer "+os.environ["WISHPCB_API_KEY"],"Content-Type":"application/json"})
+        "Authorization":"Bearer "+config["WISHPCB_API_KEY"],"Content-Type":"application/json"})
     with build_opener(ProxyHandler({}),NoRedirect()).open(request,timeout=20) as res:
         data=decode(res.read(65537).decode("utf8"))
     name=data["choices"][0]["message"]["content"].strip()
@@ -46,11 +60,11 @@ def dispatch(data):
     if action=="info":
         rules=catalog()
         reg=discover("H07",["schematic","pcb","verify"])
-        url=urlsplit(os.environ.get("WISHPCB_CHAT_URL",""))
+        config,source=connection()
         return dict(rules={k:v["text"] for k,v in rules.items()},
                     tools=sorted(reg["tools"]),skills=sorted(reg["skills"]),
-                    provider=url.hostname if url.scheme=="https" and all(os.getenv(k) for k in
-                    ("WISHPCB_API_KEY","WISHPCB_MODEL")) else None)
+                    source=source,provider=urlsplit(config["WISHPCB_CHAT_URL"]).netloc if config else None,
+                    model=config["WISHPCB_MODEL"] if config else None)
     if action=="history":
         return replay(data["sample"])
     if action=="suggest":
@@ -118,10 +132,15 @@ def server():
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--open",action="store_true")
+    settings=parser.add_mutually_exclusive_group()
+    settings.add_argument("--profile",action="store_true",help="允许加载 Windows 本机配置")
+    settings.add_argument("--offline",action="store_true",help="忽略模型环境变量与本机配置")
+    args=parser.parse_args()
+    CONNECTION=(None,"强制离线") if args.offline else connection(args.profile)
     with server() as app:
         url="http://"+app.host+"/"
         print(url,flush=True)
-        if parser.parse_args().open:
+        if args.open:
             webbrowser.open(url)
         try:
             app.serve_forever()

@@ -25,7 +25,7 @@ output.warn{background:#fff0de;border-color:#b35b04}footer{padding:18px 0}label{
 <text x="48" y="92">J1</text><text x="106" y="43">VIN</text><text x="195" y="88">SW1</text><text x="274" y="43" style="fill:#ffcd72">SW_OUT</text><text x="361" y="93">R1 · 1k</text><text x="452" y="43">LED_A</text><text x="533" y="93">LED1</text><text x="344" y="146">RETURN</text></svg></article>
 <article><label>新网络名<input id="name" value="SWITCHED" maxlength="24"></label>
 <div class="row"><label><input id="fault" type="checkbox"> 注入错误，改动 LED_A 端点</label><button class="run" id="run">核验变更</button></div>
-<details><summary>使用模型建议名称</summary><p id="provider"></p><div id="ask" hidden><label>只发送下方文字，请勿输入机密信息<input id="prompt" maxlength="300"></label><button id="suggest">发送并获取建议</button></div></details></article></section>
+<details><summary>模型接入与命名建议</summary><p id="provider"></p><div id="ask" hidden><label>只发送下方文字，请勿输入机密信息<input id="prompt" maxlength="300"></label><button id="suggest">发送并获取建议</button></div></details></article></section>
 <section hidden><h1>复查同步与布线</h1><p>只读本机实验日志。布线和封装对照还会核对实验文件摘要，不连接 EDA。</p><article><label>实验目录名<input id="sample" placeholder="eda-loop-…、eda-recovery-…、eda-probe-… 或 eda-route-…"></label><button id="history" class="run">复算历史结果</button></article></section>
 <section hidden><h1>原生规则与工具</h1><article><h2>H07 核验阶段</h2><p id="tools"></p><label>查阅规则原文<select id="rules"></select></label><pre id="text"></pre></article></section>
 <output id="out" aria-live="polite">正在读取本地规则…</output><footer><small>无工程写入权 · 无阶段放行权 · 演练结果不代表实板验证</small></footer></main>
@@ -67,7 +67,7 @@ el('history').onclick=()=>send({action:'history',sample:el('sample').value},r=>{
 })
 el('suggest').onclick=()=>send({action:'suggest',prompt:el('prompt').value},r=>{el('name').value=r.name;show('建议已填入，等待你核验。')})
 send({action:'info'},r=>{
- el('provider').textContent=r.provider?'接收方 · '+r.provider:'尚未配置模型。可以直接填写网络名。'
+ el('provider').textContent=r.provider?r.source+' · 接收方 '+r.provider+' · 模型 '+r.model+'。点击发送前请确认接收方。':r.source+'。可以手动填写网络名。Windows 用户可双击 WishPCB-Setup.cmd，按提示配置后重新启动核验台。'
  el('ask').hidden=!r.provider
  el('tools').textContent=r.skills.join(' · ')+' ｜ '+r.tools.join(' · ')
  const list=el('rules');Object.keys(r.rules).sort().forEach(k=>list.add(new Option(k,k)))
