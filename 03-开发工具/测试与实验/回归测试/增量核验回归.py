@@ -69,13 +69,28 @@ class Case(unittest.TestCase):
 
     def test_format(self):
         fields=[["PREFERENCE","preferenceConfig"]]+[["PRIMITIVE","display"]]*3
-        data=dict(summary=dict(error=4),ok=False,fields=fields)
+        summary=dict(error=4,warning=0,info=1,byCode={"SCHEMA_REQUIRED":4,"REF_UNVERIFIABLE":1})
+        data=dict(summary=summary,ok=False,fields=fields)
         self.assertEqual(review.format_details(data),(4,True))
+        other=dict(summary,byCode={"OTHER":4,"REF_UNVERIFIABLE":1})
+        self.assertEqual(review.format_details(dict(data,summary=other)),(4,False))
         for broken in (dict(data,ok=True),dict(data,fields=[]),dict(data,summary=dict(error=False))):
             with self.assertRaises(ValueError):
                 review.format_details(broken)
         self.assertEqual(review.format_details(dict(data,fields=fields[::-1])),(4,True))
         self.assertEqual(review.format_details(dict(data,fields=fields[1:]+[["PAD","padLen"]])),(4,False))
+
+    def test_summary_conflicts(self):
+        good=dict(error=0,warning=0,info=1,byCode={"REF_UNVERIFIABLE":1})
+        def read(summary):
+            return review.format_details(dict(summary=summary,ok=True,fields=[]))
+        self.assertEqual(read(good),(0,False))
+        self.assertEqual(read(dict(good,info=0,byCode={})),(0,False))
+        for change in (dict(byCode={"SCHEMA_REQUIRED":4,"REF_UNVERIFIABLE":1}),
+                       dict(byCode={"SCHEMA_REQUIRED":1}),dict(byCode={"X":True}),
+                       dict(warning=False),dict(info=-1),dict(byCode=None),dict(byCode={"":1})):
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                read(dict(good,**change))
 
     def test_prefix(self):
         for bad in ("_", "a_","09_","A"*9+"_","A/B_","VIN"):
