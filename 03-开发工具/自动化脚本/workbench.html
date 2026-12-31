@@ -35,7 +35,11 @@ output.warn{background:#fff0de;border-color:#b35b04}footer{padding:18px 0}label{
 <label>新网络名前缀<input id="prefix" placeholder="如 PWR_" maxlength="9" autocomplete="off"></label>
 <small>可用 1–8 位大写字母或数字，以字母开头并以下划线结束。留空可恢复默认。作用于当前核验台所有页面，重启后清除。</small>
 <p>端点锁定、工程禁写和阶段审批不可修改。</p>
-<button class="run" id="apply" disabled>应用前缀</button></article><article><h2>H07 核验阶段</h2><p id="tools"></p><label>查阅规则原文<select id="rules"></select></label><pre id="text"></pre></article></section>
+<button class="run" id="apply" disabled>应用前缀</button></article><article><h2>原生工作流</h2><label>查阅事件<select id="event"></select></label>
+<p id="trigger"></p><p id="steps"></p><p id="limits"></p>
+<p id="skills"></p><details><summary>候选工具与依赖</summary>
+<small>仅按事件和相关专项查找。源码存在不代表可运行或已获授权。</small><pre id="tools"></pre></details></article>
+<article><label>查阅规则原文<select id="rules"></select></label><pre id="text"></pre></article></section>
 <section hidden><h1>用一句话描述你的板子</h1>
 <p>先写使用场景，再补充不能改的条件和可以商量的偏好。草稿不建档，刷新前请自行保留。</p>
 <article><label>需求原话 · 最多 300 字<textarea id="wish" rows="4" maxlength="300" autocomplete="off" placeholder="例如，做一块桌面指示灯板，必须用 5V 供电，尽量双层。"></textarea></label>
@@ -73,8 +77,8 @@ async function send(data,done){
  const response=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json','X-WishPCB':'@NONCE@'},body:JSON.stringify(data)})
  if(!response.ok)throw Error()
  const result=await response.json()
- if(stamp===revision||data.action==='info')done(result)
- }catch{if(stamp===revision)show({format_sample:'无法核对回执摘录。请检查器件实验报告与核验台是否来自同一版本。',intake:'未生成草稿。请核对输入、模型配置与本地规则。模型改写或遗漏原文时会被拒绝。',preferences:'应用失败。请检查前缀格式，若其他页面已修改设置请刷新。',rename:'核验未完成。请检查当前前缀和网络名，使用未占用的大写名称，最长 24 位。',history:'未能确认该实验的回读证据，请检查本地日志。',suggest:'建议未通过，检查模型配置或手动输入。',info:'未能读取工作空间规则。'}[data.action],true)}
+ if(stamp===revision||data.action==='info'||data.action==='workflow')done(result,stamp===revision)
+ }catch{if(stamp===revision)show({workflow:'工作流依据未能核对，请检查当前版本并刷新。',format_sample:'无法核对回执摘录。请检查器件实验报告与核验台是否来自同一版本。',intake:'未生成草稿。请核对输入、模型配置与本地规则。模型改写或遗漏原文时会被拒绝。',preferences:'应用失败。请检查前缀格式，若其他页面已修改设置请刷新。',rename:'核验未完成。请检查当前前缀和网络名，使用未占用的大写名称，最长 24 位。',history:'未能确认该实验的回读证据，请检查本地日志。',suggest:'建议未通过，检查模型配置或手动输入。',info:'未能读取工作空间规则。'}[data.action],true)}
 }
 el('run').onclick=()=>send({action:'rename',name:el('name').value,fault:el('fault').checked},r=>{
  const ok=r.status==='matched'
@@ -160,6 +164,15 @@ el('intake').onclick=async()=>{
  }finally{classifying=false;protectChoices()}
 }
 el('suggest').onclick=()=>send({action:'suggest',prompt:el('prompt').value},r=>{el('name').value=r.name;show('建议已填入，等待你核验。')})
+function renderFlow(r){
+ if(el('event').selectedOptions[0].textContent!==r.title)throw Error()
+ el('trigger').textContent='触发 · '+r.trigger
+ el('steps').textContent='步骤 · '+r.steps
+ el('limits').textContent='记录与阻断 · '+r.limits
+ el('skills').textContent=Object.entries(r.skills).map(([id,title])=>id+' '+title).join(' ｜ ')
+ el('tools').textContent=Object.entries(r.tools).map(([id,t])=>
+  (t.state==='present'?'源码齐备':'不可用')+' · '+id+' · '+t.scope).join('\n')
+}
 send({action:'info'},r=>{
  renderRule(r)
  el('provider').textContent=r.provider?r.source+' · 接收方 '+r.provider+' · 模型 '+r.model+'。点击发送前请确认接收方。':r.source+'。可以手动填写网络名。Windows 用户可双击 WishPCB-Setup.cmd，按提示配置后重新启动核验台。'
@@ -168,7 +181,20 @@ send({action:'info'},r=>{
  protectChoices()
  el('intake').hidden=!r.provider
  el('recipient').textContent=r.provider?'接收方 '+r.provider+' · '+r.model+'。点击后发送上方原话和固定分类指令，请勿输入机密。':'可在此离线起草。启用分类需先配置模型并重启核验台。'
- el('tools').textContent=r.skills.join(' · ')+' ｜ '+r.tools.join(' · ')
+ const picker=el('event')
+ for(const [id,title] of Object.entries(r.events))picker.add(new Option(title,id))
+ picker.value='H07'
+ renderFlow(r.current)
+ let flowRequest=0
+ picker.onchange=()=>{
+  const id=++flowRequest
+  for(const field of ['trigger','steps','limits','skills','tools'])el(field).textContent=''
+  send({action:'workflow',event:picker.value},(flow,active)=>{
+   if(id!==flowRequest)return
+   renderFlow(flow)
+   if(active)show('仅查阅原生工作流，未执行工具或切换项目阶段。')
+  })
+ }
  const list=el('rules');Object.keys(r.rules).sort().forEach(k=>list.add(new Option(k,k)))
  list.value='B09-008';list.onchange=()=>el('text').textContent=r.rules[list.value];list.onchange()
  if(revision===1)show('就绪 · 可直接核验，或注入错误观察阻断。')

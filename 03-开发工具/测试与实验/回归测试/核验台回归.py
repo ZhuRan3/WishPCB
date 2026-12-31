@@ -77,6 +77,34 @@ class Review(unittest.TestCase):
         self.assertEqual(self.post(dict(change,prefix="",version=1))[0],200)
         self.assertEqual(self.post(req)[0],200)
 
+    def test_workflow(self):
+        with patch.object(w,"connection") as config,patch.object(w,"simulation") as simulate:
+            for n in range(1,13):
+                event=f"H{n:02}"
+                code,r=self.post(dict(action="workflow",event=event))
+                self.assertEqual(code,200)
+                self.assertTrue(r["title"].startswith(event+" "))
+                self.assertTrue(r["trigger"] and r["steps"] and r["limits"])
+                self.assertFalse(r["write_authorized"] or r["stage_approved"])
+                self.assertNotIn("arguments",str(r))
+                if n==2:
+                    self.assertIn("S02",r["skills"])
+                if n==6:
+                    self.assertIn("不直接重放",r["limits"])
+                if n==7:
+                    self.assertIn("nets.compare",r["tools"])
+            config.assert_not_called()
+            simulate.assert_not_called()
+        req=dict(action="workflow",event="H07")
+        for bad in (dict(req,event="H13"),dict(req,path="other"),dict(req,invoke=True)):
+            self.assertEqual(self.post(bad)[0],400)
+        reg=w.discover("H07",["schematic","pcb","verify"])
+        reg["tools"]["nets.compare"]["state"]="unavailable"
+        with patch.object(w,"discover",return_value=reg):
+            self.assertEqual(self.post(req)[1]["tools"]["nets.compare"]["state"],"unavailable")
+            reg["instruction"]="|H02 错位|a|b|c|"
+            self.assertEqual(self.post(req)[0],400)
+
     def test_format_sample(self):
         req=dict(action="format_sample")
         with patch.object(w,"connection") as config,patch.object(w,"replay") as replay:

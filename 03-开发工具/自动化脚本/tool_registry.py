@@ -141,6 +141,7 @@ def discover(event=None, topics=(), root=ROOT):
                 if not context or item.get("path") in sources or
                 any(t["skill"] == code for t in tools.values())}
     return dict(event=event, topics=sorted(set(topics)), context_digest=context and context["digest"],
+                instruction=context and context["instruction"],
                 skills=selected, tools=tools, write_authorized=False,
                 limits="present 仅表示所列源码存在。未执行工具、核对运行环境或授权。关联技能按需另读。")
 

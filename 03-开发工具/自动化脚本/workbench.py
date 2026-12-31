@@ -12,7 +12,8 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHand
 import webbrowser
 
 from loop_review import format_sample, replay, simulation, validate_prefix
-from rule_catalog import catalog
+from rule_catalog import catalog, read, ROOT
+from rule_context import FLOW
 from tool_registry import discover
 from tool_request import decode, ensure
 from provider_profile import resolve
@@ -109,22 +110,43 @@ class SessionRules:
             return dict(prefix=prefix,version=self.version)
 
 
+def workflow_titles():
+    rows=re.findall(r"^\|(H[0-9]{2}) ([^|\n]+)\|",read(ROOT,FLOW),re.M)
+    ensure(sorted(k for k,_ in rows)==[f"H{i:02}" for i in range(1,13)],"工作流事件缺失或重复")
+    return {k:k+" "+name for k,name in rows}
+
+
+def workflow(event,titles):
+    ensure(event in titles,"未知事件")
+    topics={"H02":["definition"],"H05":["cli"],"H06":["cli","verify"],
+            "H07":["schematic","pcb","verify"],"H12":["feedback"]}.get(event,["workflow"])
+    reg=discover(event,topics)
+    title,trigger,steps,limits=reg["instruction"].strip("|").split("|")
+    ensure(title==titles[event] and all(s.strip() for s in (trigger,steps,limits)),"工作流条目不符")
+    return dict(title=title,trigger=trigger,steps=steps,limits=limits,
+                skills={k:v["title"] for k,v in reg["skills"].items()},
+                tools={k:dict(state=v["state"],scope=v["scope"]) for k,v in reg["tools"].items()})
+
+
 def dispatch(data,session=None):
     session=session or SessionRules()
     prefix,version=session.read()
     action=data["action"]
-    fields={"preferences":{"prefix","version"},"info":set(),"rename":{"name","fault"},"history":{"sample"},"format_sample":set(),"suggest":{"prompt"},"intake":{"prompt"}}
+    fields={"preferences":{"prefix","version"},"info":set(),"rename":{"name","fault"},"history":{"sample"},"format_sample":set(),"workflow":{"event"},"suggest":{"prompt"},"intake":{"prompt"}}
     ensure(action in fields and set(data)==fields[action]|{"action"},"输入不符")
     if action=="preferences":
         return session.update(data["prefix"],data["version"])
     if action=="info":
         rules=catalog()
-        reg=discover("H07",["schematic","pcb","verify"])
+        titles=workflow_titles()
+        current=workflow("H07",titles)
         config,source=connection()
         return dict(prefix=prefix,version=version,kinds=KINDS,rules={k:v["text"] for k,v in rules.items()},
-                    tools=sorted(reg["tools"]),skills=sorted(reg["skills"]),
+                    tools=sorted(current["tools"]),skills=sorted(current["skills"]),events=titles,current=current,
                     source=source,provider=urlsplit(config["WISHPCB_CHAT_URL"]).netloc if config else None,
                     model=config["WISHPCB_MODEL"] if config else None)
+    if action=="workflow":
+        return workflow(data["event"],workflow_titles())
     if action=="format_sample":
         return format_sample()
     if action=="history":
