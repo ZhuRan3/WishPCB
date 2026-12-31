@@ -1,0 +1,66 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WishPCB · 本地核验台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f5;color:#142d33;font:15px/1.65 system-ui,"Microsoft Yahei",sans-serif}
+header{background:#0c2f32;color:white}header div,main{max-width:1080px;margin:auto;padding:20px 5%}header div,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+strong{font-size:21px;letter-spacing:.3px}small{font-size:13px;color:#55716f}header small{color:#a9e2ce}
+nav{display:flex;gap:22px;border-bottom:1px solid #d6e2df;margin-bottom:25px}button,input,select{border:1px solid #bbceca;border-radius:8px;background:white;padding:11px 15px;font:inherit;color:inherit;max-width:100%}
+button{cursor:pointer;font-weight:600}nav button{border:0;border-radius:0;background:none;padding:10px 0;border-bottom:3px solid transparent}
+nav button.active{border-color:#06745e;color:#06745e}h1{font-size:26px;margin:0}h2{font-size:17px;margin:0 0 12px}
+article{padding:23px;background:white;border-radius:14px;border:1px solid #dce6e3;margin-top:18px}
+.board{background:#103c3c;color:#c9f9e6;background-image:radial-gradient(#40706a 1px,transparent 1px);background-size:16px 16px}
+svg{display:block;width:100%;margin:auto}svg text{font:600 16px monospace;fill:currentColor;text-anchor:middle}
+.run{background:#057660;color:white;border:none}button:disabled{opacity:.58;cursor:wait}input:not([type=checkbox]){width:100%;margin:9px 0 14px}details{margin-top:16px}summary{cursor:pointer}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.8 system-ui}output{display:block;margin-top:18px;padding:14px 18px;border-left:4px solid #08705b;background:#e1f1eb;white-space:pre-wrap;overflow-wrap:anywhere}
+output.warn{background:#fff0de;border-color:#b35b04}footer{padding:18px 0}label{font-weight:500}p{margin:8px 0 15px}select{width:100%}
+@media(max-width:580px){article{padding:15px}nav{gap:15px}h1{font-size:22px}.board{padding:8px}}
+</style>
+<header><div><strong>◉　WishPCB</strong><small>本地核验台　/　只读工程</small></div></header>
+<main><nav><button class="active">改名演练</button><button>异常回放</button><button>规则与工具</button></nav>
+<section><h1>开关指示灯 · 四网回路</h1><small>模拟数据　/　只改 SW_OUT 的名称，锁定其余三网及全部端点</small>
+<article class="board"><svg viewBox="0 0 690 155" role="img" aria-label="电源接口、两脚开关、电阻和 LED 的模拟连接示意图">
+<g fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M56 55H166M166 55l51 -24M390 55h130m24 0h78v68H56"/>
+<path d="M224 55H333" stroke="#ffcd72" stroke-width="5"/><path d="M333 41H390V69H333Z M520 41L544 55L520 69Z M544 40v30M532 33l12 -13m-2 16l12 -13"/>
+<g fill="#103c3c"><circle cx="166" cy="55" r="6"/><circle cx="224" cy="55" r="6"/><circle cx="56" cy="55" r="7"/><circle cx="56" cy="123" r="7"/></g></g>
+<text x="48" y="92">J1</text><text x="106" y="43">VIN</text><text x="195" y="88">SW1</text><text x="274" y="43" style="fill:#ffcd72">SW_OUT</text><text x="361" y="93">R1 · 1k</text><text x="452" y="43">LED_A</text><text x="533" y="93">LED1</text><text x="344" y="146">RETURN</text></svg></article>
+<article><label>新网络名<input id="name" value="SWITCHED" maxlength="24"></label>
+<div class="row"><label><input id="fault" type="checkbox"> 注入错误，改动 LED_A 端点</label><button class="run" id="run">核验变更</button></div>
+<details><summary>使用模型建议名称</summary><p id="provider"></p><div id="ask" hidden><label>只发送下方文字，请勿输入机密信息<input id="prompt" maxlength="300"></label><button id="suggest">发送并获取建议</button></div></details></article></section>
+<section hidden><h1>复查同步超时</h1><p>只读取本机测试工程下的历史日志，不连接 EDA。</p><article><label>实验目录名<input id="sample" placeholder="eda-loop-… 或 eda-recovery-…"></label><button id="history" class="run">复算阻断原因</button></article></section>
+<section hidden><h1>原生规则与工具</h1><article><h2>H07 核验阶段</h2><p id="tools"></p><label>查阅规则原文<select id="rules"></select></label><pre id="text"></pre></article></section>
+<output id="out" aria-live="polite">正在读取本地规则…</output><footer><small>无工程写入权 · 无阶段放行权 · 演练结果不代表实板验证</small></footer></main>
+<script nonce="@NONCE@">
+const el=id=>document.getElementById(id), out=el('out')
+let revision=0
+function show(msg,warn=false){out.textContent=msg;out.className=warn?'warn':''}
+function invalidate(){revision++;show('输入已变化，请重新核验。')}
+document.querySelectorAll('input').forEach(i=>i.oninput=invalidate)
+document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{
+ revision++;document.querySelectorAll('section').forEach((s,j)=>s.hidden=i!==j)
+ document.querySelectorAll('nav button').forEach(c=>c.classList.toggle('active',c===b))
+ show(['演练只比较模拟快照。','历史回放不能确认当前操作是否结束。','展示规则主条款，专项补充请查阅原文。'][i])
+})
+async function send(data,done){
+ const stamp=++revision;show('正在核对…')
+ try{
+ const response=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json','X-WishPCB':'@NONCE@'},body:JSON.stringify(data)})
+ if(!response.ok)throw Error()
+ const result=await response.json()
+ if(stamp===revision||data.action==='info')done(result)
+ }catch{if(stamp===revision)show({rename:'核验未完成。请使用未占用的大写英文名称，可含数字和下划线，最长 24 位。',history:'未能确认该实验的超时证据，请检查本地日志。',suggest:'建议未通过，检查模型配置或手动输入。',info:'未能读取工作空间规则。'}[data.action],true)}
+}
+el('run').onclick=()=>send({action:'rename',name:el('name').value,fault:el('fault').checked},r=>{
+ const ok=r.status==='matched'
+ show(ok?'模拟通过 · SW_OUT → '+r.renamed[1]+'，其余三网保持一致。旧请求已失效。':'已阻断 · LED_A 的 PCB 端点有差异。请取消错误注入后重新核验。',!ok)
+})
+el('history').onclick=()=>send({action:'history',sample:el('sample').value},r=>show('已阻断 · '+r.reason+'。'+r.samples+' 次回读，4 个实体、8 个焊盘，网表 0 个器件。'+(r.stable?'快照一致。':'快照有变化。')+'操作状态未知，请勿重放。',true))
+el('suggest').onclick=()=>send({action:'suggest',prompt:el('prompt').value},r=>{el('name').value=r.name;show('建议已填入，等待你核验。')})
+send({action:'info'},r=>{
+ el('provider').textContent=r.provider?'接收方 · '+r.provider:'尚未配置模型。可以直接填写网络名。'
+ el('ask').hidden=!r.provider
+ el('tools').textContent=r.skills.join(' · ')+' ｜ '+r.tools.join(' · ')
+ const list=el('rules');Object.keys(r.rules).sort().forEach(k=>list.add(new Option(k,k)))
+ list.value='B09-008';list.onchange=()=>el('text').textContent=r.rules[list.value];list.onchange()
+ if(revision===1)show('就绪 · 可直接核验，或注入错误观察阻断。')
+})
+</script></html>
