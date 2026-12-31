@@ -23,15 +23,30 @@ output.warn{background:#fff0de;border-color:#b35b04}footer{padding:18px 0}label{
 <path d="M224 55H333" stroke="#ffcd72" stroke-width="5"/><path d="M333 41H390V69H333Z M520 41L544 55L520 69Z M544 40v30M532 33l12 -13m-2 16l12 -13"/>
 <g fill="#103c3c"><circle cx="166" cy="55" r="6"/><circle cx="224" cy="55" r="6"/><circle cx="56" cy="55" r="7"/><circle cx="56" cy="123" r="7"/></g></g>
 <text x="48" y="92">J1</text><text x="106" y="43">VIN</text><text x="195" y="88">SW1</text><text x="274" y="43" style="fill:#ffcd72">SW_OUT</text><text x="361" y="93">R1 · 1k</text><text x="452" y="43">LED_A</text><text x="533" y="93">LED1</text><text x="344" y="146">RETURN</text></svg></article>
-<article><label>新网络名<input id="name" value="SWITCHED" maxlength="24"></label>
+<article><p id="activeRule"></p><label>新网络名<input id="name" value="SWITCHED" maxlength="24"></label>
 <div class="row"><label><input id="fault" type="checkbox"> 注入错误，改动 LED_A 端点</label><button class="run" id="run">核验变更</button></div>
 <details><summary>模型接入与命名建议</summary><p id="provider"></p><div id="ask" hidden><label>只发送下方文字，请勿输入机密信息<input id="prompt" maxlength="300"></label><button id="suggest">发送并获取建议</button></div></details></article></section>
 <section hidden><h1>复查同步与布线</h1><p>只读本机实验日志。布线和封装对照还会核对实验文件摘要，不连接 EDA。</p><article><label>实验目录名<input id="sample" placeholder="eda-loop-…、eda-recovery-…、eda-probe-… 或 eda-route-…"></label><button id="history" class="run">复算历史结果</button></article></section>
-<section hidden><h1>原生规则与工具</h1><article><h2>H07 核验阶段</h2><p id="tools"></p><label>查阅规则原文<select id="rules"></select></label><pre id="text"></pre></article></section>
+<section hidden><h1>原生规则与工具</h1>
+<article><h2>本次演练的命名偏好</h2>
+<label>新网络名前缀<input id="prefix" placeholder="如 PWR_" maxlength="9" autocomplete="off"></label>
+<small>可用 1–8 位大写字母或数字，以字母开头并以下划线结束。留空可恢复默认。作用于当前核验台所有页面，重启后清除。</small>
+<p>端点锁定、工程禁写和阶段审批不可修改。</p>
+<button class="run" id="apply" disabled>应用前缀</button></article><article><h2>H07 核验阶段</h2><p id="tools"></p><label>查阅规则原文<select id="rules"></select></label><pre id="text"></pre></article></section>
 <output id="out" aria-live="polite">正在读取本地规则…</output><footer><small>无工程写入权 · 无阶段放行权 · 演练结果不代表实板验证</small></footer></main>
 <script nonce="@NONCE@">
 const el=id=>document.getElementById(id), out=el('out')
-let revision=0
+let revision=0,ruleVersion=0
+function renderRule(r){
+ ruleVersion=r.version
+ el('prefix').value=r.prefix
+ el('activeRule').textContent=r.prefix?'当前要求 · 新名称以 '+r.prefix+' 开头':'当前使用默认命名规则'
+ el('apply').disabled=false
+}
+el('apply').onclick=()=>send({action:'preferences',prefix:el('prefix').value,version:ruleVersion},r=>{
+ renderRule(r)
+ show(r.prefix?'前缀 '+r.prefix+' 已生效，请在改名演练中核验。':'已恢复默认命名规则。')
+})
 function show(msg,warn=false){out.textContent=msg;out.className=warn?'warn':''}
 function invalidate(){revision++;show('输入已变化，请重新核验。')}
 document.querySelectorAll('input').forEach(i=>i.oninput=invalidate)
@@ -47,7 +62,7 @@ async function send(data,done){
  if(!response.ok)throw Error()
  const result=await response.json()
  if(stamp===revision||data.action==='info')done(result)
- }catch{if(stamp===revision)show({rename:'核验未完成。请使用未占用的大写英文名称，可含数字和下划线，最长 24 位。',history:'未能确认该实验的回读证据，请检查本地日志。',suggest:'建议未通过，检查模型配置或手动输入。',info:'未能读取工作空间规则。'}[data.action],true)}
+ }catch{if(stamp===revision)show({preferences:'应用失败。请检查前缀格式，若其他页面已修改设置请刷新。',rename:'核验未完成。请检查当前前缀和网络名，使用未占用的大写名称，最长 24 位。',history:'未能确认该实验的回读证据，请检查本地日志。',suggest:'建议未通过，检查模型配置或手动输入。',info:'未能读取工作空间规则。'}[data.action],true)}
 }
 el('run').onclick=()=>send({action:'rename',name:el('name').value,fault:el('fault').checked},r=>{
  const ok=r.status==='matched'
@@ -67,6 +82,7 @@ el('history').onclick=()=>send({action:'history',sample:el('sample').value},r=>{
 })
 el('suggest').onclick=()=>send({action:'suggest',prompt:el('prompt').value},r=>{el('name').value=r.name;show('建议已填入，等待你核验。')})
 send({action:'info'},r=>{
+ renderRule(r)
  el('provider').textContent=r.provider?r.source+' · 接收方 '+r.provider+' · 模型 '+r.model+'。点击发送前请确认接收方。':r.source+'。可以手动填写网络名。Windows 用户可双击 WishPCB-Setup.cmd，按提示配置后重新启动核验台。'
  el('ask').hidden=!r.provider
  el('tools').textContent=r.skills.join(' · ')+' ｜ '+r.tools.join(' · ')

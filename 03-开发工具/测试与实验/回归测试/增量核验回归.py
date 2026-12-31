@@ -58,6 +58,14 @@ class Case(unittest.TestCase):
         self.assertEqual(review.format_details(dict(data,fields=fields[::-1])),(4,True))
         self.assertEqual(review.format_details(dict(data,fields=fields[1:]+[["PAD","padLen"]])),(4,False))
 
+    def test_prefix(self):
+        for bad in ("_", "a_","09_","A"*9+"_","A/B_","VIN"):
+            with self.assertRaises(ValueError):
+                review.validate_prefix(bad)
+        with self.assertRaises(ValueError):
+            review.simulation("PWR_",prefix="PWR_")
+        self.assertEqual(review.validate_prefix("P1_"),"P1_")
+
     def test_path(self):
         for name in ("../","eda-loop-../x","D:/other","eda-loop-x/"):
             with self.assertRaises(ValueError):
