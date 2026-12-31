@@ -1,0 +1,56 @@
+"""固定几何的离线反例。"""
+from copy import deepcopy
+from pathlib import Path
+import sys
+import unittest
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"嘉立创EDA-CLI"))
+import route_loop as route
+
+
+class Case(unittest.TestCase):
+    def test_geometry(self):
+        lines=[]
+        for name,points in route.PATHS.items():
+            for a,b in zip(points,points[1:]):
+                lines.append(dict(id=str(len(lines)),layer=1,width=10,net=name,a=b,b=a))
+        data=dict(lines=lines,outlines=[route.BOX])
+        self.assertEqual(len(route.geometry(data,route.PATHS)),10)
+        for key,value in (("layer",2),("width",11),("id","1"),("net","bad"),("a",[0,0])):
+            broken=deepcopy(data)
+            broken["lines"][0][key]=value
+            with self.assertRaises(ValueError):
+                route.geometry(broken,route.PATHS)
+        tiny=deepcopy(data)
+        tiny["lines"][0]["a"][0]+=1e-12
+        route.geometry(tiny,route.PATHS)
+        tiny["lines"][0]["a"][0]+=1e-7
+        with self.assertRaises(ValueError):
+            route.geometry(tiny,route.PATHS)
+        data["outlines"]=[]
+        with self.assertRaises(ValueError):
+            route.geometry(data,route.PATHS)
+
+    def test_index(self):
+        import json
+        def snap(stamp,other=1):
+            block={"target":dict(version=stamp,updateTime=stamp),"other":dict(version=other)}
+            return {"test.eprj3":json.dumps(dict(profile=dict(pcbs=block))).encode(),
+                    "pcb/PCB1.epcb2":str(stamp).encode(),"sch/other":b"unchanged"}
+        path=Path("test.eprj3")
+        route.saved_delta(snap(1),snap(2),path,"target")
+        for invalid in (snap(2,2),snap(1),dict(snap(2),extra=b"x")):
+            with self.assertRaises(ValueError):
+                route.saved_delta(snap(1),invalid,path,"target")
+
+    def test_clean(self):
+        zero=dict(remaining=0,more=False)
+        ok=dict(passed=True,groups=[])
+        self.assertTrue(route.clean(zero,ok))
+        self.assertFalse(route.clean(dict(zero,more=True),ok))
+        self.assertFalse(route.clean(dict(zero,remaining=1),ok))
+        self.assertFalse(route.clean(zero,dict(ok,groups=[{}])))
+        self.assertFalse(route.clean(zero,dict(ok,passed=False)))
+
+
+if __name__=="__main__":
+    unittest.main()
