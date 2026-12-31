@@ -42,6 +42,33 @@ class Read(unittest.TestCase):
             with self.assertRaises(ValueError):
                 live.collect(self.lab, self.path, [], self.state, {"sample.eprj3":b""}, identify=True)
 
+    def test_managed_review(self):
+        from 器件核验 import EXPECTED
+        parts = {}
+        for ref, (supplier, manufacturer, footprint) in EXPECTED.items():
+            props = {"Designator":ref, "Unique ID":ref, "Supplier Part":supplier,
+                     "Manufacturer Part":manufacturer, "FootprintName":footprint, "Value":"1kΩ"}
+            pins = {"1":dict(number="1", name="A", net=""),
+                    "2":dict(number="2", name="K", net="LAB_LED")}
+            parts[ref] = dict(props=props, pinInfoMap=pins)
+        raw = dict(projectId="copy", version="2.0.0", components=parts)
+        nets = dict(sch=raw, pcb=dict(raw, components=dict(reversed(list(parts.items())))))
+        current = live.bundle(nets, "copy", "base")
+        request = live.prepare(current)
+        receipt = live.review(current, request)
+        self.assertFalse(receipt["write_authorized"])
+        self.assertFalse(receipt["stage_approved"])
+        with self.assertRaises(ValueError):
+            live.review(live.bundle(nets, "copy", "other"), request)
+        with self.assertRaises(ValueError):
+            live.prepare(live.bundle(nets, "other", "base"))
+        parts["LED1"]["pinInfoMap"]["2"]["net"] = "wrong"
+        wrong = live.bundle(nets, "copy", "base")
+        with self.assertRaises(ValueError):
+            live.review(wrong, request)
+        with self.assertRaises(ValueError):
+            live.review(wrong, live.prepare(wrong))
+
     def test_ok(self):
         self.assertEqual(set(self.collect()), {"sch","pcb"})
         self.assertEqual(self.read_project.call_args_list[0].args[-1], "initial")
