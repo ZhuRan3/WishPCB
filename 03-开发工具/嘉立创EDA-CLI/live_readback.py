@@ -11,7 +11,7 @@ from live_session import SessionReader, index_sessions, select
 from 隔离工程实验 import (ROOT, BUILD, Experiment, FOCUS_DOCUMENT, open_fixture,
                           close_fixture, verify_session, read_project)
 from reconcile_batch import load, require, unique, label
-from tool_request import digest
+from tool_request import digest, prepare, execute
 from 器件核验 import snapshot
 
 # 文档切换仅发生于本次新建的隐藏副本会话。
@@ -119,6 +119,29 @@ def collect(lab, path, baseline, expected, original, *, identify=False):
             close_fixture(lab, path, sid, baseline)
 
 
+def bundle(nets, project, baseline):
+    target = dict(project=project, baseline=baseline, scope="R1-LED1")
+    intent = dict(target, role="intent", complete=True, in_flight=False, fixed_names=["LAB_LED"],
+                  nets={"LAB_LED": [["R1", "2"], ["LED1", "2"]]})
+    sch, sch_ids = snapshot(nets["sch"], "schematic")
+    pcb, pcb_ids = snapshot(nets["pcb"], "pcb")
+    require(sch_ids == pcb_ids, "两侧器件标识不一致")
+    for side in (sch, pcb):
+        for pins in side["nets"].values():
+            pins.sort()
+    return dict(task="S13-isolated-readback", purpose="双器件单网端点核验", tool="nets.compare",
+                target=target, inputs=dict(intent=intent, schematic=dict(sch, baseline=baseline),
+                                          pcb=dict(pcb, baseline=baseline)))
+
+
+def review(actual, request):
+    receipt = execute(actual, request)
+    require(receipt["status"] == "matched" and receipt["detail"]["match"] is True and
+            receipt["stage_approved"] is False and receipt["write_authorized"] is False,
+            "受管核验失败或权限异常")
+    return receipt
+
+
 def run(name):
     require(re.fullmatch(r"eda-components-[a-z0-9_-]+", name) and ROOT.resolve(strict=True) == ROOT,
             "仅支持测试工程下的器件实验目录名")
@@ -143,22 +166,26 @@ def run(name):
             "副本或会话基线变化")
     lab.record(build=BUILD, mode=mode, source_hashes=hashes(original))
     identity = collect(lab, dest/fixture.name, before, expected, original, identify=True)
+    baseline = digest(hashes(original))
+    reference_nets = {}
+    for side in ("sch", "pcb"):
+        ref = fixture.parent.parent / (side+"-netlist.json")
+        require(ref.resolve(strict=True) == ref, "网表路径异常")
+        source = load(ref)
+        require(source["projectId"] == expected["project"], "历史网表工程不符")
+        reference_nets[side] = dict(source, projectId=identity["project"])
+    request = prepare(bundle(reference_nets, identity["project"], baseline))
     before = reader.sessions()
     require(all(item["status"] == "closed" for item in before) and
             files(dest) == files(fixture.parent) == original, "重开前环境变化")
     nets = collect(lab, dest/fixture.name, before, identity, original)
     require(files(dest) == files(fixture.parent) == original, "副本或原件发生变化")
-    sch, sch_ids = snapshot(nets["sch"], "schematic")
-    pcb, pcb_ids = snapshot(nets["pcb"], "pcb")
-    require(sch_ids == pcb_ids, "两侧器件标识不一致")
-    for side in ("sch", "pcb"):
-        ref = fixture.parent.parent / (side+"-netlist.json")
-        require(ref.resolve(strict=True) == ref, "网表路径异常")
-        source = load(ref)
-        require(source["projectId"] == expected["project"] and
-                nets[side] == dict(source, projectId=identity["project"]), "现场网表与历史不符")
+    require(nets == reference_nets, "现场网表与历史不符")
+    receipt = review(bundle(nets, identity["project"], baseline), request)
+    lab.record(event="nets.compare", receipt=receipt)
     result = dict(build=BUILD, mode=mode, source_files=len(original), netlists=2,
-                  devices=len(sch_ids), session_closed=True, original_and_copy_unchanged=True,
+                  devices=len(nets["sch"]["components"]), comparison=receipt["status"],
+                 session_closed=True, original_and_copy_unchanged=True,
                   unsaved="unknown", write_authorized=False, stage_approved=False)
     lab.record(event="verified", summary=result, evidence=digest(nets))
     return result

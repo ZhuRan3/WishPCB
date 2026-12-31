@@ -59,6 +59,9 @@ TOOLS = {
     "exports.inspect": Tool(EDA/"单网导出核验.py", "<实验目录>", "S13",
                             "只核验双器件顶层单网候选文件，不生成制造包", "verify release",
                             (EDA/"器件核验.py", AUTO/"check_nets.py", AUTO/"reconcile_batch.py")),
+    "eda.sessions": Tool(EDA/"live_session.py", "", "S07",
+                         "仅汇总本机清单，未保存状态未知，不打开工程", "cli",
+                         (EDA/"eda_execution.py", AUTO/"reconcile_batch.py")),
     "eda.discover": Tool(EDA/"eda_execution.py", "discover <S10|S11|S12|S13>", "S07",
                          "需另核 CLI 版本和权限，仅探测接口，不绘制工程", "cli schematic pcb verify"),
 }
