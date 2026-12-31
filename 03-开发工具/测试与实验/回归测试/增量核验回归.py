@@ -48,6 +48,16 @@ class Case(unittest.TestCase):
             with self.assertRaises(ValueError):
                 review.layers(altered,state,0)
 
+    def test_format(self):
+        fields=[["PREFERENCE","preferenceConfig"]]+[["PRIMITIVE","display"]]*3
+        data=dict(summary=dict(error=4),ok=False,fields=fields)
+        self.assertEqual(review.format_details(data),(4,True))
+        for broken in (dict(data,ok=True),dict(data,fields=[]),dict(data,summary=dict(error=False))):
+            with self.assertRaises(ValueError):
+                review.format_details(broken)
+        self.assertEqual(review.format_details(dict(data,fields=fields[::-1])),(4,True))
+        self.assertEqual(review.format_details(dict(data,fields=fields[1:]+[["PAD","padLen"]])),(4,False))
+
     def test_path(self):
         for name in ("../","eda-loop-../x","D:/other","eda-loop-x/"):
             with self.assertRaises(ValueError):

@@ -50,8 +50,52 @@ def layers(rows,state,timeout):
     return report
 
 
+def format_details(report):
+    summary=report["summary"]
+    count=summary["error"]
+    fields=report["fields"]
+    ensure(type(count) is int and count>=0 and count==len(fields)
+           and type(report["ok"]) is bool and report["ok"]==(count==0),"格式汇总与明细矛盾")
+    known=sorted(fields)==sorted([["PREFERENCE","preferenceConfig"]]+[["PRIMITIVE","display"]]*3)
+    return count,known
+
+
+def source_check(folder,saved):
+    from live_readback import hashes,files
+    ensure(folder.resolve(strict=True)==folder,"实验目录异常")
+    fixture,=folder.glob("Lab-*/*.eprj3")
+    ensure(fixture.parent.name==fixture.stem and re.fullmatch("Lab-[a-f0-9]{10}",fixture.stem),"样例异常")
+    expected={fixture.name,"pcb/PCB1.epcb2","sch/Schematic1/P1.esch2",
+              "panel/Panel1.epan2","sch/Schematic1/Schematic1.ecfg"}
+    ensure(set(saved)==expected and hashes(files(fixture.parent))==saved,"实验文件与回执摘要不同")
+
+
+def probe_evidence(rows,state,start,timeout):
+    from switch_loop import BUILD
+    first=rows[0]
+    ensure(first["build"]==BUILD and state["ready"] is True,"构建或工程状态异常")
+    base,current=first["source"],first["initial"]
+    page="sch/Schematic1/P1.esch2"
+    ensure(base.keys()==current.keys() and {k for k in base if base[k]!=current[k]}=={page},"对照范围变化")
+    checks=[r for r in rows[:start] if r.get("event")=="preflight"]
+    check,=checks
+    ensure(check["valid"] is True and type(check["summary"]["error"]) is int and
+           check["summary"]["error"]==0,"预检不符")
+    index,=[k for k in current if k.endswith(".eprj3")]
+    ensure(check["files"]=={k:current[k] for k in (index,page,"pcb/PCB1.epcb2")},"预检范围不符")
+    sequence=[r["step"] for r in rows[:start] if "step" in r and "result" in r]
+    ensure(sequence==["read-sch","erc","empty"],"导入前链路不完整")
+    erc,=[r["result"] for r in rows[:start] if r.get("step")=="erc" and "result" in r]
+    empty,=[r["result"] for r in rows[:start] if r.get("step")=="empty" and "result" in r]
+    ensure(erc["strict_pass"] is True and erc["violations"]==[] and empty["components"]==[]
+           and empty["netlist"]["components"]=={} and empty["netlist"]["projectId"]==state["project"],
+           "ERC 或初始 PCB 不符")
+    ensure(all(r["files"]==check["files"] for r in rows[timeout+1:] if "files" in r),"超时后文件变化")
+    return current
+
+
 def incident(sample):
-    ensure(re.fullmatch(r"eda-(loop|recovery)-[a-z0-9_-]+",sample), "非实验目录名")
+    ensure(re.fullmatch(r"eda-(loop|recovery|probe)-[a-z0-9_-]+",sample), "非实验目录名")
     path = ROOT/sample/"evidence.jsonl"
     ensure(path.resolve(strict=True)==path and path.stat().st_size<8000000, "日志路径或大小")
     rows = [decode(line) for line in path.read_text("utf8").splitlines()]
@@ -61,7 +105,13 @@ def incident(sample):
     start, = [i for i,r in enumerate(rows) if r.get("step")=="eco"]
     timeout, = [i for i,r in enumerate(rows) if i>start and r.get("command")=="invoke"
                 and r.get("error_code")=="REQUEST_TIMEOUT" and r.get("execution_state")=="UNKNOWN_OR_STILL_RUNNING"]
+    ensure(timeout==start+2 and rows[start+1].get("command")=="invoke"
+           and type(rows[start+1].get("exit_code")) is int and rows[start+1]["exit_code"]!=0,"超时与原调用不对应")
     report=layers(rows,state,timeout)
+    if sample.startswith("eda-probe-"):
+        saved=probe_evidence(rows,state,start,timeout)
+        source_check(path.parent,saved)
+        report.update(probe=True,schematic_preflight=True,erc=True)
     ensure(rows==[decode(line) for line in path.read_text("utf8").splitlines()], "日志变化")
     return report
 
@@ -107,11 +157,10 @@ def route_report(rows):
     ensure(proof["passed"] is passed,"DRC 回执异常")
     check=rows[-1]
     ensure(check.get("event")=="pcb_format" and check["files"]==saved,"缺少同版格式结果")
-    errors=check["report"]["summary"]["error"]
-    ensure(type(errors) is int and errors>=0,"格式记录异常")
-    valid=check["report"]["ok"] is True and errors==0
+    errors,known=format_details(check["report"])
+    valid=errors==0
     return dict(source="route-log",status="matched" if passed and valid else "blocked",
-                pcb_format=valid,errors=errors,electrical=passed,
+                pcb_format=valid,errors=errors,electrical=passed,preference_and_display=known,
                 segments=len(results["reopened"]["lines"]),remaining=results["reopened"]["remaining"],
                 physical=len(results["reopen-pcb"]["components"]),write_authorized=False,stage_approved=False)
 
@@ -123,7 +172,9 @@ def replay(sample):
     path=ROOT/sample/"evidence.jsonl"
     ensure(path.resolve(strict=True)==path and path.stat().st_size<8000000,"路径异常")
     raw=path.read_bytes()
-    result=route_report([decode(line) for line in raw.decode("utf8").splitlines()])
+    rows=[decode(line) for line in raw.decode("utf8").splitlines()]
+    result=route_report(rows)
+    source_check(path.parent,rows[-1]["files"])
     ensure(raw==path.read_bytes(),"日志变化")
     return result
 
