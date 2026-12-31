@@ -77,6 +77,26 @@ class Review(unittest.TestCase):
         self.assertEqual(self.post(dict(change,prefix="",version=1))[0],200)
         self.assertEqual(self.post(req)[0],200)
 
+    def test_format_sample(self):
+        req=dict(action="format_sample")
+        with patch.object(w,"connection") as config,patch.object(w,"replay") as replay:
+            self.assertEqual(self.post(dict(req,path="other"))[0],400)
+            code,r=self.post(req)
+            self.assertEqual(code,200)
+            self.assertEqual((r["source"],r["status"],r["errors"],r["warnings"],r["info"]),
+                             ("report-excerpt","blocked",4,0,1))
+            self.assertFalse(r["write_authorized"] or r["stage_approved"])
+            self.assertNotIn("electrical",r)
+            config.assert_not_called()
+            replay.assert_not_called()
+        import loop_review as review
+        from rule_catalog import ROOT,read
+        raw=read(ROOT,review.SAMPLE_REPORT)
+        for altered in ("",raw+raw,raw.replace("preferenceConfig","different"),
+                        raw.replace("REF_UNVERIFIABLE","OTHER")):
+            with patch.object(review,"read",return_value=altered):
+                self.assertEqual(self.post(req)[0],400)
+
     def test_draft_choices(self):
         with patch.object(w,"connection",return_value=(None,"离线")),patch.object(w,"build_opener") as op:
             code,info=self.post({"action":"info"})

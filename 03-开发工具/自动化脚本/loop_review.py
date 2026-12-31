@@ -7,6 +7,7 @@ import re
 import sys
 
 from tool_request import decode, digest, execute, prepare, Rejected, ensure
+from rule_catalog import ROOT as WORKSPACE, read
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"嘉立创EDA-CLI"))
 from switch_loop import NETS, ROOT, PARTS, verify, endpoints
 
@@ -67,6 +68,26 @@ def format_details(report):
            and type(report["ok"]) is bool and report["ok"]==(count==0),"格式汇总与明细矛盾")
     known=codes.get("SCHEMA_REQUIRED")==4 and sorted(fields)==sorted([["PREFERENCE","preferenceConfig"]]+[["PRIMITIVE","display"]]*3)
     return count,known
+
+
+SAMPLE_REPORT=Path("03-开发工具/测试与实验/测试报告/器件实验.md")
+SAMPLE_DIGEST="841416ad1ee398c386ae3d26600435868aaa2480b6c3454adf92b15514601633"
+
+
+def format_sample():
+    """复算固定摘录，不读取实验目录，不重跑 EDA 或推断其他检查结论。"""
+    text=read(WORKSPACE,SAMPLE_REPORT)
+    marker="<!-- WishPCB C2290 pcb_format.report -->"
+    ensure(text.count(marker)==1,"格式摘录缺失或重复")
+    match=re.match(r"\n~~~json\n(.+?)\n~~~(?:\n|$)",text.split(marker)[1],re.S)
+    ensure(match,"格式摘录边界异常")
+    report=decode(match[1])
+    ensure(digest(report)==SAMPLE_DIGEST,"格式摘录已变化")
+    errors,known=format_details(report)
+    ensure(known and errors==4,"历史缺项模式变化")
+    summary=report["summary"]
+    return dict(source="report-excerpt",status="blocked",errors=errors,warnings=summary["warning"],
+                info=summary["info"],fields=report["fields"],write_authorized=False,stage_approved=False)
 
 
 def source_check(folder,saved):
