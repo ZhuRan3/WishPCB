@@ -28,7 +28,10 @@ class Review(unittest.TestCase):
 
     def test_boundary(self):
         for bad in ({"Host":"other"},{"Origin":"null"},{"X-WishPCB":"bad"}):
-            self.assertEqual(self.post({"action":"info"},**bad)[0],403)
+            with patch.object(w,"dispatch") as dispatch:
+                for _ in range(5):
+                    self.assertEqual(self.post({"action":"info","payload":"x"*3000},**bad)[0],403)
+                dispatch.assert_not_called()
         for data in ({"action":"invoke"},{"action":"info","path":"x"},{"action":"rename","name":"VIN","fault":False}):
             self.assertEqual(self.post(data)[0],400)
 
