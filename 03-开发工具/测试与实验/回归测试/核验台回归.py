@@ -56,6 +56,16 @@ class Review(unittest.TestCase):
         self.assertEqual(self.post(dict(change,prefix="",version=1))[0],200)
         self.assertEqual(self.post(req)[0],200)
 
+    def test_draft_choices(self):
+        with patch.object(w,"connection",return_value=(None,"离线")),patch.object(w,"build_opener") as op:
+            code,info=self.post({"action":"info"})
+            self.assertEqual(code,200)
+            self.assertEqual(set(info["kinds"]),{f"U{i:02}" for i in range(1,9)})
+            self.assertIn("待核对",info["kinds"]["U07"])
+            for action in ("save","approve","export"):
+                self.assertEqual(self.post(dict(action=action,items=[]))[0],400)
+            op.assert_not_called()
+
     def test_intake(self):
         text="做灯板，必须 5V，尽量双层"
         req=dict(action="intake",prompt=text)
@@ -76,6 +86,8 @@ class Review(unittest.TestCase):
             self.assertEqual(code,200)
             self.assertEqual("".join(i["text"] for i in r["items"]),text)
             self.assertEqual(r["status"],"draft")
+            self.assertEqual([i["kind"] for i in r["items"]],["U01","U02","U03"])
+            self.assertTrue(all(i["label"]==w.KINDS[i["kind"]] for i in r["items"]))
             sent=json.loads(op.return_value.open.call_args.args[0].data)
             self.assertEqual(sent["messages"][1],dict(role="user",content=text))
             self.assertEqual(set(sent),{"model","messages"})
