@@ -1,0 +1,223 @@
+"""仅用于已复验的 C2290 固定布局样例。新副本、固定几何、无生产放行。"""
+import argparse
+from math import isclose
+from pathlib import Path
+import re
+import shutil
+import tempfile
+
+from switch_loop import (ROOT, BUILD, LoopLab, PARTS, SessionReader, compare, check_target,
+                         open_fixture, close_fixture, read_project, invoke_document, preflight)
+from live_readback import files, hashes, select
+from 器件实验 import READ_PCB, READ_SCH, PCB_DRC
+from reconcile_batch import require
+from tool_request import digest, decode
+
+SPEC=dict(PARTS,LED1=("C2290","KT-0603W","LED0603-R-RD_WHITE",100,205))
+BOX=["R",-120,-80,1170,540,0,0]
+# 固定样例坐标 mil，端点必须另外核对焊盘。仅测试图元与连通性。
+PATHS={
+    "SW_OUT":[[226.2,-316.2],[311.5,-316.2]],
+    "LED_A":[[93.1,-266.2],[116.9,-266.2],[166.9,-316.2]],
+    "VIN":[[611.5,-316.2],[721.6,-316.2],[771.6,-366.2]],
+    "RETURN":[[30.1,-266.2],[30.1,-475],[65.1,-510],[836.6,-510],[871.6,-475],[871.6,-366.2]],
+}
+READ="""
+const lines=(await eda.pcb_PrimitiveLine.getAll()).map(l=>({
+    id:l.getState_PrimitiveId(),net:l.getState_Net(),layer:l.getState_Layer(),width:l.getState_LineWidth(),
+    a:[l.getState_StartX(),l.getState_StartY()],b:[l.getState_EndX(),l.getState_EndY()]}));
+const outlines=(await eda.pcb_PrimitivePolyline.getAll()).filter(l=>l.getState_Layer()===11)
+    .map(l=>l.getState_Polygon().getSource());
+const rats=await eda.pcb_Document.getRatlines();
+return {lines,outlines,remaining:rats.items.length,more:rats.hasMore};
+"""
+WRITE="""
+const pre=await (async()=>{""" + READ + """})();
+if (JSON.stringify(pre)!==JSON.stringify(expected.before)) throw Error("geometry drift");
+if(expected.first){
+    const shape=eda.pcb_MathPolygon.createPolygon(expected.box);
+    const board=await eda.pcb_PrimitivePolyline.create('',11,shape,1,false);
+    if(!board?.getState_PrimitiveId()) throw Error("outline");
+}
+for(const [net,path] of Object.entries(expected.batch)){
+    for(let i=1;i<path.length;i++){
+        const line=await eda.pcb_PrimitiveLine.create(net,1,...path[i-1],...path[i],10);
+        if(!line?.getState_PrimitiveId()) throw Error("track");
+    }
+}
+""" + READ
+
+
+def endpoints(board):
+    pads=[p for c in board["components"] for p in c["pads"]]
+    require(len(pads)==8,"焊盘总数")
+    for name,points in PATHS.items():
+        actual=sorted([p["x"],p["y"]] for p in pads if p["net"]==name)
+        require(actual==sorted([points[0],points[-1]]),"端点不符 "+name)
+
+
+def geometry(data,paths):
+    require(data["outlines"]==[BOX],"板框不符")
+    expected=sorted((net,sorted([a,b])) for net,path in paths.items() for a,b in zip(path,path[1:]))
+    lines=data["lines"]
+    require(all(l["id"] and l["layer"]==1 and l["width"]==10 for l in lines)
+            and len({l["id"] for l in lines})==len(lines),"走线属性")
+    actual=sorted((l["net"],sorted([l["a"],l["b"]])) for l in lines)
+    require(len(expected)==len(actual),"段数不符")
+    for (name,points),(net,readback) in zip(expected,actual):
+        require(name==net and all(len(q)==2 and all(type(y) in (int,float) and
+                isclose(x,y,rel_tol=0,abs_tol=1e-9) for x,y in zip(p,q))
+                for p,q in zip(points,readback)),"走线坐标或网络")
+    return expected
+
+
+def clean(data,drc):
+    return (data["remaining"]==0 and data["more"] is False and drc["passed"] is True
+            and drc["groups"]==[])
+
+
+def source(sample):
+    require(re.fullmatch("eda-loop-[a-z0-9_-]+",sample) and ROOT.resolve(strict=True)==ROOT,"路径")
+    folder=ROOT/sample
+    log=folder/"evidence.jsonl"
+    require(log.resolve(strict=True)==log,"日志路径")
+    rows=[decode(s) for s in log.read_text("utf8").splitlines()]
+    def lookup(step,field):
+        value,=[r[field] for r in rows if r.get("step")==step and field in r]
+        return value
+    saved,=[r["saved_files"] for r in rows if "saved_files" in r]
+    fixture,=folder.glob("Lab-*/*.eprj3")
+    require(fixture.stem==fixture.parent.name and re.fullmatch("Lab-[a-f0-9]{10}",fixture.stem),"样例")
+    raw=files(fixture.parent)
+    require(set(raw)=={fixture.name,"pcb/PCB1.epcb2","panel/Panel1.epan2","sch/Schematic1/P1.esch2",
+                       "sch/Schematic1/Schematic1.ecfg"} and hashes({k:raw[k] for k in saved})==saved
+            and set(saved)=={fixture.name,"pcb/PCB1.epcb2","sch/Schematic1/P1.esch2"},"源变化")
+    state=lookup("initial","project")
+    require(state==lookup("reopened","project") and any(r.get("control") is True for r in rows)
+            and rows[-1]["erc_clean"] is True and rows[-1]["receipt"]["status"]=="matched","非通过样例")
+    sch=lookup("reopen-sch","result")["netlist"]
+    board=lookup("reopen-pcb","result")
+    compare(state["project"],digest(saved),sch,board,SPEC)
+    endpoints(board)
+    return fixture,raw,state,sch,board
+
+
+def saved_delta(raw,current,path,pcb):
+    key="pcb/PCB1.epcb2"
+    require(raw.keys()==current.keys() and raw[key]!=current[key] and
+            all(raw[k]==current[k] for k in raw if k not in (path.name,key)),"副本文件范围变化")
+    old,new=[decode(data[path.name].decode("utf8")) for data in (raw,current)]
+    for item in (old,new):
+        block=item["profile"]["pcbs"][pcb]
+        for field in ("version","updateTime"):
+            require(str(block.pop(field)).isdigit(),"时间戳异常")
+    require(old==new,"索引出现非目标 PCB 版本或时间变化")
+
+
+def format_report(lab,path):
+    pcb=path.parent/"pcb/PCB1.epcb2"
+    before=hashes(files(path.parent))
+    require(pcb.resolve(strict=True)==pcb,"文件路径")
+    value=lab.cli("format","validate","--file",str(pcb))
+    require(before==hashes(files(path.parent)) and Path(value["input"]["path"]).resolve()==pcb
+            and value["input"]["bytes"]==pcb.stat().st_size,"PCB 格式检查对象变化")
+    summary=value["summary"]
+    require(all(type(summary[k]) is int and summary[k]>=0 for k in ("error","warning","info")),"格式统计异常")
+    report=dict(ok=value["ok"] is True and summary["error"]==0,summary=summary,
+                fields=[(p["type"],p["field"]) for p in value["problems"] if p["severity"]=="error"])
+    lab.record(event="pcb_format",report=report,files=before)
+    return report
+
+
+def run(sample,protected=()):
+    src,raw,origin,sch,board=source(sample)
+    cli=shutil.which("lceda-pro")
+    reader=SessionReader(cli)
+    require(reader.verify_build()==BUILD and reader._query("mode","query")[0]["mode"] in
+            ("OFFLINE","HALF_OFFLINE"),"构建或模式")
+    base=reader.sessions()
+    allowed=set()
+    for folder in protected:
+        require(re.fullmatch("eda-(loop|recovery)-[a-z0-9_-]+",folder),"保护目录")
+        f,=(ROOT/folder).glob("Lab-*/*.eprj3")
+        row=select(base,f)
+        require(row["headless"] is True and row["origin"]=="cli","受保护会话变化")
+        allowed.add(row["sessionId"])
+    require({s["sessionId"] for s in base if s["status"]!="closed"}==allowed,"存在其他窗口")
+    lab=LoopLab(cli,Path(tempfile.mkdtemp(prefix="eda-route-",dir=ROOT)))
+    path=lab.workdir/src.parent.name/src.name
+    for k,data in raw.items():
+        dest=path.parent/k
+        dest.parent.mkdir(exist_ok=True,parents=True)
+        with dest.open("xb") as f:
+            f.write(data)
+    require(files(path.parent)==raw==files(src.parent),"复制变化")
+    lab.record(initial_files=hashes(raw),build=BUILD)
+    sid=open_fixture(lab,path,base)
+    state=read_project(lab,path,sid,base,"initial")
+    project=state["project"]
+    require(state==dict(origin,project=project) and project!=origin["project"],"身份")
+    require(all(c["footprint"]["libraryUuid"]==origin["project"] for c in board["components"]),"库归属")
+    for c in board["components"]:
+        c["footprint"]["libraryUuid"]=project
+    board["netlist"]["projectId"]=project
+    sch["projectId"]=project
+    def call(step,script,kind="pcb",**kwargs):
+        check_target(lab,path,sid,base)
+        return invoke_document(lab,path,sid,base,state,kind,step,script,**kwargs)
+    def verify(label):
+        s=call(label+"-sch",READ_SCH,"sch")["netlist"]
+        p=call(label+"-pcb",READ_PCB)
+        require(s==sch and p==board,"器件或网表变化")
+        endpoints(p)
+        return compare(project,digest(hashes(files(path.parent))),s,p,SPEC)
+    verify("before")
+    preflight(lab,path)
+    before=call("initial-geometry",READ)
+    require(not before["lines"] and not before["outlines"] and before["remaining"]==4
+            and before["more"] is False,"初始几何或飞线不符")
+    require(files(path.parent)==raw,"起始文件变化")
+    first={"SW_OUT":PATHS["SW_OUT"]}
+    one=call("trial",WRITE,before=before,first=True,box=BOX,batch=first)
+    geometry(one,first)
+    refreshed=call("trial-check",READ)
+    geometry(refreshed,first)
+    require(refreshed["remaining"]==3 and refreshed["more"] is False,"试线未收敛")
+    rest={k:v for k,v in PATHS.items() if k not in first}
+    final=call("rest",WRITE,before=refreshed,first=False,batch=rest)
+    geometry(final,PATHS)
+    require(call("save","return await eda.pcb_Document.save();") is True,"保存")
+    after=call("after",READ)
+    geometry(after,PATHS)
+    drc=call("drc",PCB_DRC)
+    current=files(path.parent)
+    saved_delta(raw,current,path,state["pcb"])
+    saved=hashes(current)
+    lab.record(saved_files=saved)
+    check_target(lab,path,sid,base)
+    close_fixture(lab,path,sid,base)
+    prev=sid
+    base=lab.list_sessions()
+    require({r["sessionId"] for r in base if r["status"]!="closed"}==allowed,"活动变化")
+    sid=open_fixture(lab,path,base)
+    require(sid!=prev and read_project(lab,path,sid,base,"reopen")==state,"重开身份")
+    receipt=verify("reopen")
+    actual=call("reopened",READ)
+    geometry(actual,PATHS)
+    second=call("again-drc",PCB_DRC)
+    require(hashes(files(path.parent))==saved and files(src.parent)==raw,"文件变化")
+    check_target(lab,path,sid,base)
+    close_fixture(lab,path,sid,base)
+    require(hashes(files(path.parent))==saved and files(src.parent)==raw,"回收后变化")
+    passed=clean(after,drc) and clean(actual,second)
+    lab.record(receipt=receipt,passed=passed)
+    print("DRC and connectivity",passed,"remaining",actual["remaining"],"groups",len(second["groups"]))
+    report=format_report(lab,path)
+    print("PCB format",report["ok"],"errors",report["summary"]["error"])
+    return 0 if passed and report["ok"] else 2
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("sample")
+    raise SystemExit(run(parser.parse_args().sample))
