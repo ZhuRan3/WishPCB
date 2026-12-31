@@ -70,7 +70,7 @@ el('run').onclick=()=>send({action:'rename',name:el('name').value,fault:el('faul
 })
 el('history').onclick=()=>send({action:'history',sample:el('sample').value},r=>{
  if(r.source==='route-log'){
-   show((r.status==='matched'?'历史核验通过':'历史核验未通过')+' · '+r.physical+' 个器件，'+r.segments+' 段走线，重开剩余飞线 '+r.remaining+' 条。\n电气与连通核验'+(r.electrical?'通过':'未通过')+'，PCB 文件格式错误 '+r.errors+' 项。'+(r.preference_and_display?'缺少 1 个层堆叠偏好来源和 3 个图元显示标志。':'')+'仅复算历史副本，未授权投板。',r.status!=='matched')
+   show((r.status==='matched'?'历史核验通过':'历史核验未通过')+' · '+r.physical+' 个器件，'+r.segments+' 段走线，重开剩余飞线 '+r.remaining+' 条。\n电气与连通核验'+(r.electrical?'通过':'未通过')+'，PCB 文件格式错误 '+r.errors+' 项，警告 '+r.warnings+' 项，信息 '+r.info+' 项。'+(r.preference_and_display?'缺少 1 个层堆叠偏好来源和 3 个图元显示标志。':'')+'仅复算历史副本，未授权投板。',r.status!=='matched')
    return
  }
  const lines=['已阻断 · '+r.reason,r.samples+' 次回读 · '+(r.stable?'快照一致':'快照有变化'),

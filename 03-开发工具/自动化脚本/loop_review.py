@@ -52,11 +52,20 @@ def layers(rows,state,timeout):
 
 def format_details(report):
     summary=report["summary"]
+    ensure(isinstance(summary,dict),"缺少格式汇总")
+    levels=[summary.get(k) for k in ("error","warning","info")]
+    codes=summary.get("byCode")
+    ensure(all(type(n) is int and n>=0 for n in levels) and isinstance(codes,dict)
+           and all(isinstance(k,str) and k.strip() and type(n) is int and n>0 for k,n in codes.items())
+           and sum(levels)==sum(codes.values()),"格式严重度与诊断码计数不一致")
     count=summary["error"]
+    ensure(codes.get("SCHEMA_REQUIRED",0)<=count,"必填字段错误数与汇总矛盾")
     fields=report["fields"]
-    ensure(type(count) is int and count>=0 and count==len(fields)
+    ensure(isinstance(fields,list) and count==len(fields)
+           and all(isinstance(pair,list) and len(pair)==2 and
+                   all(isinstance(s,str) and s.strip() for s in pair) for pair in fields)
            and type(report["ok"]) is bool and report["ok"]==(count==0),"格式汇总与明细矛盾")
-    known=sorted(fields)==sorted([["PREFERENCE","preferenceConfig"]]+[["PRIMITIVE","display"]]*3)
+    known=codes.get("SCHEMA_REQUIRED")==4 and sorted(fields)==sorted([["PREFERENCE","preferenceConfig"]]+[["PRIMITIVE","display"]]*3)
     return count,known
 
 
@@ -208,11 +217,13 @@ def route_report(rows):
     passed=clean(results["after"],results["drc"]) and clean(results["reopened"],results["again-drc"])
     ensure(proof["passed"] is passed,"DRC 回执异常")
     check=rows[-1]
-    ensure(check.get("event")=="pcb_format" and check["files"]==saved,"缺少同版格式结果")
+    ensure(check.get("event")=="pcb_format" and check["files"]==saved
+           and not any(r.get("event")=="pcb_format" for r in rows[:-1]),"缺少唯一同版格式结果")
     errors,known=format_details(check["report"])
     valid=errors==0
     return dict(source="route-log",status="matched" if passed and valid else "blocked",
                 pcb_format=valid,errors=errors,electrical=passed,preference_and_display=known,
+                warnings=check["report"]["summary"]["warning"],info=check["report"]["summary"]["info"],
                 segments=len(results["reopened"]["lines"]),remaining=results["reopened"]["remaining"],
                 physical=len(results["reopen-pcb"]["components"]),write_authorized=False,stage_approved=False)
 
