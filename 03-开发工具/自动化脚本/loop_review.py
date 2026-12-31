@@ -179,14 +179,23 @@ def replay(sample):
     return result
 
 
-def simulation(name="SWITCHED", fault=False):
+def validate_prefix(prefix):
+    ensure(isinstance(prefix,str) and (not prefix or re.fullmatch("[A-Z][A-Z0-9]{0,7}_",prefix)),
+           "命名前缀不符合格式")
+    return prefix
+
+
+def simulation(name="SWITCHED", fault=False, *, prefix=""):
+    validate_prefix(prefix)
+    ensure(isinstance(name,str) and name.startswith(prefix) and len(name)>len(prefix),
+           "不满足命名前缀")
     ensure(isinstance(name,str) and re.fullmatch("[A-Z][A-Z0-9_]{0,23}",name)
            and name not in NETS, "请使用未占用的大写英文网络名")
     def bundle(nets):
         target=dict(project="SIM-4",baseline=digest(nets),scope="four-nets")
         def snap(role):
             return dict(target,role=role,complete=True,in_flight=False,nets=deepcopy(nets))
-        return dict(tool="nets.compare",task="SIM-rename",purpose="单网改名核验",target=target,
+        return dict(tool="nets.compare",task="SIM-rename",purpose="单网改名核验"+(" 前缀 "+prefix if prefix else ""),target=target,
                     inputs=dict(intent=dict(snap("intent"),fixed_names=list(nets)),
                                 schematic=snap("schematic"),pcb=snap("pcb")))
     old=bundle(NETS)
@@ -205,7 +214,7 @@ def simulation(name="SWITCHED", fault=False):
     else:
         raise Rejected("旧请求未失效")
     result=execute(current,request)
-    return dict(source="SIM",status=result["status"],renamed=["SW_OUT",name],
+    return dict(source="SIM",status=result["status"],prefix=prefix,renamed=["SW_OUT",name],
                 locked=["VIN","LED_A","RETURN"],old_request_rejected=True,
                 detail=result["detail"],write_authorized=False,stage_approved=False)
 

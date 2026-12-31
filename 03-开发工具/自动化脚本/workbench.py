@@ -6,11 +6,12 @@ import os
 from pathlib import Path
 import re
 import secrets
+import threading
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
 import webbrowser
 
-from loop_review import replay, simulation
+from loop_review import replay, simulation, validate_prefix
 from rule_catalog import catalog
 from tool_registry import discover
 from tool_request import decode, ensure
@@ -53,24 +54,54 @@ def propose(prompt):
     return dict(name=name)
 
 
-def dispatch(data):
+class SessionRules:
+    """仅限此进程内的 SIM。设置变化使进行中的旧结果失效。"""
+    def __init__(self):
+        self.lock=threading.Lock()
+        self.prefix=""
+        self.version=0
+
+    def read(self):
+        with self.lock:
+            return self.prefix,self.version
+
+    def update(self,prefix,version):
+        validate_prefix(prefix)
+        with self.lock:
+            ensure(type(version) is int and version==self.version,"设置已变化")
+            self.prefix=prefix
+            self.version+=1
+            return dict(prefix=prefix,version=self.version)
+
+
+def dispatch(data,session=None):
+    session=session or SessionRules()
+    prefix,version=session.read()
     action=data["action"]
-    fields={"info":set(),"rename":{"name","fault"},"history":{"sample"},"suggest":{"prompt"}}
+    fields={"preferences":{"prefix","version"},"info":set(),"rename":{"name","fault"},"history":{"sample"},"suggest":{"prompt"}}
     ensure(action in fields and set(data)==fields[action]|{"action"},"输入不符")
+    if action=="preferences":
+        return session.update(data["prefix"],data["version"])
     if action=="info":
         rules=catalog()
         reg=discover("H07",["schematic","pcb","verify"])
         config,source=connection()
-        return dict(rules={k:v["text"] for k,v in rules.items()},
+        return dict(prefix=prefix,version=version,rules={k:v["text"] for k,v in rules.items()},
                     tools=sorted(reg["tools"]),skills=sorted(reg["skills"]),
                     source=source,provider=urlsplit(config["WISHPCB_CHAT_URL"]).netloc if config else None,
                     model=config["WISHPCB_MODEL"] if config else None)
     if action=="history":
         return replay(data["sample"])
     if action=="suggest":
-        return propose(data["prompt"])
-    ensure(type(data["fault"]) is bool,"非法选项")
-    return simulation(data["name"],data["fault"])
+        result=propose(data["prompt"])
+        if not result["name"].startswith(prefix):
+            result["name"]=prefix+result["name"]
+        ensure(len(prefix)<len(result["name"])<=24,"建议长度不符")
+    else:
+        ensure(type(data["fault"]) is bool,"非法选项")
+        result=simulation(data["name"],data["fault"],prefix=prefix)
+    ensure(session.read()==(prefix,version),"设置已变化，请刷新")
+    return result
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -115,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.headers.get("Content-Type")!="application/json"):
             return self.reply(403)
         try:
-            result=dispatch(decode(raw.decode("utf8")))
+            result=dispatch(decode(raw.decode("utf8")),self.server.rules)
             body=json.dumps(dict(result,write_authorized=False,stage_approved=False)).encode()
         except Exception:
             return self.reply(400,b'{"status":"rejected"}')
@@ -126,6 +157,7 @@ def server():
     app=ThreadingHTTPServer(("127.0.0.1",0),Handler)
     app.host="127.0.0.1:"+str(app.server_port)
     app.token=secrets.token_hex(24)
+    app.rules=SessionRules()
     return app
 
 

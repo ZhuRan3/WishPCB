@@ -41,6 +41,21 @@ class Review(unittest.TestCase):
             code,r=self.post(dict(action="rename",name="POWER_SW",fault=fault))
             self.assertEqual((code,r["status"],r["write_authorized"],r["stage_approved"]),(200,status,False,False))
 
+    def test_rules(self):
+        change=dict(action="preferences",prefix="PWR_",version=0)
+        self.assertEqual(self.post(dict(change,write_authorized=True))[0],400)
+        self.assertEqual(self.post(dict(change,prefix="unsafe"))[0],400)
+        self.assertEqual(self.post(change)[0],200)
+        self.assertEqual(self.post(change)[0],400)
+        req=dict(action="rename",name="TEST",fault=False)
+        self.assertEqual(self.post(req)[0],400)
+        self.assertEqual(self.post(dict(req,prefix=""))[0],400)
+        valid=dict(req,name="PWR_TEST")
+        self.assertEqual(self.post(valid)[1]["status"],"matched")
+        self.assertEqual(self.post(dict(valid,fault=True))[1]["status"],"blocked")
+        self.assertEqual(self.post(dict(change,prefix="",version=1))[0],200)
+        self.assertEqual(self.post(req)[0],200)
+
     def test_model(self):
         with patch.dict(w.os.environ,WISHPCB_CHAT_URL="https://example.invalid/chat",
                         WISHPCB_MODEL="fake",WISHPCB_API_KEY="test"),patch.object(w,"build_opener") as mock:
