@@ -8,7 +8,7 @@ import tempfile
 
 from live_readback import (ROOT, BUILD, SessionReader, check_target, reference, files, hashes,
                            open_fixture, close_fixture, read_project, select)
-from switch_loop import LoopLab, PARTS
+from switch_loop import LoopLab, PARTS, preflight
 from 器件实验 import DISCOVER, PLACE, WIRE, READ_SCH, READ_PCB, VERIFY_ROUTE, invoke_document
 from 器件核验 import EXPECTED, verify_pair
 from 隔离导出 import FOCUS_DOCUMENT, CHECK_ERC
@@ -156,7 +156,9 @@ def run(sample, protected=()):
     ids,_=snapshot(sch,project,"schematic")
     require(all(ids[c["props"]["Designator"]]==uid for uid,c in sch0["components"].items()),"旧件标识")
     erc("erc")
+    checked=preflight(lab,path)
     require(call("pcb","pre-eco",READ_PCB)==old and call("pcb","pre-route",VERIFY_ROUTE)==route,"导入前变化")
+    require(hashes(files(path.parent)).items()>=checked.items(),"源文件变化")
     result=call("pcb","increment", """
 const parts = await eda.pcb_PrimitiveComponent.getAll();
 const ids = parts.map(c=>c.getState_PrimitiveId()).sort();

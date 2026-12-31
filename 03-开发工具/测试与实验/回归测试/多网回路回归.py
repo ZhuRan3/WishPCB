@@ -31,6 +31,15 @@ class Case(unittest.TestCase):
         with self.assertRaises(ValueError):
             loop.compare("p","rev",sch,pcb)
 
+    def test_schema(self):
+        empty=dict(ok=True,summary=dict(error=0,warning=0,info=0),problems=[])
+        loop.schema_ok(empty)
+        for bad in (dict(empty,ok=False),dict(empty,summary=dict(error=6,warning=0,info=0)),
+                    dict(empty,summary=dict(error=0,warning=1,info=0),
+                         problems=[dict(severity="warning",docType="FOOTPRINT",code="OTHER")])):
+            with self.assertRaises(ValueError):
+                loop.schema_ok(bad)
+
     def test_match(self):
         sch,pcb = fixture()
         result = loop.compare("p","rev",sch,pcb)

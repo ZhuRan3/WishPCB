@@ -14,20 +14,53 @@ class LoopLab(CheckedLab):
     invocation_ms = 60000
 
 
-def begin():
+def schema_ok(value):
+    counts=value["summary"]
+    rules={"COMPANION_MISSING":"warning","REF_UNVERIFIABLE":"info"}
+    problems=value["problems"]
+    for key in ("error","warning","info"):
+        require(type(counts[key]) is int and counts[key]>=0 and
+                counts[key]==sum(p["severity"]==key for p in problems),"格式结果不完整")
+    require(value["ok"] is True and counts["error"]==0 and
+            all(p["docType"]=="SCH_PAGE" and p["code"] in rules and
+                p["severity"]==rules[p["code"]] for p in problems),"原理图格式未通过")
+
+
+def preflight(lab,path):
+    page=path.parent/"sch/Schematic1/P1.esch2"
+    require(page.resolve(strict=True)==page,"图页路径")
+    before=source_hashes(path)
+    value=lab.cli("format","validate","--file",str(page))
+    require(Path(value["input"]["path"]).resolve()==page and
+            value["input"]["bytes"]==page.stat().st_size and source_hashes(path)==before,"格式检查源变化")
+    lab.record(event="preflight",files=before,summary=value["summary"],valid=value["ok"])
+    schema_ok(value)
+    return before
+
+
+def begin(protected=()):
     cli = shutil.which("lceda-pro")
     require(cli and ROOT.resolve(strict=True) == ROOT, "环境异常")
     reader = SessionReader(cli)
     require(reader.verify_build() == BUILD and reader._query("mode", "query")[0]["mode"]
             in ("OFFLINE", "HALF_OFFLINE"), "仅限同版本本地模式")
     base = reader.sessions()
-    require(all(s["status"] == "closed" for s in base), "存在活动会话")
+    from live_readback import select
+    import re
+    allowed=set()
+    for folder in protected:
+        require(re.fullmatch("eda-(loop|recovery)-[a-z0-9_-]+",folder),"隔离目录异常")
+        target,=(ROOT/folder).glob("Lab-*/*.eprj3")
+        item=select(base,target)
+        require(item["headless"] is True and item["origin"]=="cli","保护窗口变化")
+        allowed.add(item["sessionId"])
+    require({s["sessionId"] for s in base if s["status"]!="closed"}==allowed,"其他活动窗口")
     lab = LoopLab(cli, Path(tempfile.mkdtemp(prefix="eda-loop-", dir=ROOT)))
     path = create_fixture(lab.workdir)
     sid = open_fixture(lab, path, base)
     state = read_project(lab, path, sid, base, "initial")
     check_target(lab, path, sid, base)
-    return lab, path, sid, base, state
+    return lab, path, sid, base, state, allowed
 
 PARTS = {
     "J1": ("C18185649", "2.54-2P ZZDK", "CONN-TH_2P-P2.50_2.54-2P-ZZDK", 460, 195),
@@ -45,7 +78,7 @@ def endpoints(ref):
     return {n:net for net, pins in NETS.items() for r,n in pins if r == ref}
 
 
-def verify(raw, project, role):
+def verify(raw, project, role, spec=PARTS):
     require(raw["version"] == "2.0.0" and raw["projectId"] == project, "工程或格式变化")
     ids, nets = {}, {}
     for uid, item in raw["components"].items():
@@ -54,7 +87,7 @@ def verify(raw, project, role):
         require(ref in PARTS and ref not in ids and uid and uid == props["Unique ID"], "器件身份")
         ids[ref] = uid
         require((props["Supplier Part"], props["Manufacturer Part"], props["FootprintName"])
-                == PARTS[ref][:3], "物料或封装")
+                == spec[ref][:3], "物料或封装")
         if ref == "R1":
             require(props["Value"] == "1kΩ", "阻值")
         pins = item["pinInfoMap"]
@@ -68,18 +101,18 @@ def verify(raw, project, role):
     return ids, nets
 
 
-def compare(project, baseline, sch, pcb):
+def compare(project, baseline, sch, pcb, spec=PARTS):
     target = dict(project=project, baseline=baseline, scope="J1-SW1-R1-LED1")
     def snap(role, nets):
         return dict(target, role=role, nets=nets, complete=True, in_flight=False)
-    ids, a = verify(sch, project, "schematic")
-    other, b = verify(pcb["netlist"], project, "pcb")
+    ids, a = verify(sch, project, "schematic",spec)
+    other, b = verify(pcb["netlist"], project, "pcb",spec)
     parts = pcb["components"]
     require(ids == other and sorted(c["ref"] for c in parts) == sorted(PARTS)
             and len({c["id"] for c in parts}) == 4, "ECO 身份")
     for c in parts:
         ref = c["ref"]
-        require(c["id"] and c["code"] == PARTS[ref][0] and c["footprint"]["name"] == PARTS[ref][2]
+        require(c["id"] and c["code"] == spec[ref][0] and c["footprint"]["name"] == spec[ref][2]
                 and all(p["owner"] == c["id"] for p in c["pads"])
                 and sorted((p["number"],p["net"]) for p in c["pads"]) == sorted(endpoints(ref).items()),
                 "实体焊盘 " + ref)
@@ -92,7 +125,7 @@ def compare(project, baseline, sch, pcb):
     return receipt
 
 
-def pin_positions(results):
+def pin_positions(results,spec=PARTS):
     coords = {}
     require(len(results)==4, "器件数量")
     for row in results:
@@ -100,7 +133,7 @@ def pin_positions(results):
         c = row["component"]["value"]
         require(ref == c["designator"] and c["primitiveId"] == row["placed"]["value"]["primitiveId"]
                 and c["rotation"] == 0 and c["mirror"] is False
-                and c["properties"]["Supplier Part"] == PARTS[ref][0], "放置身份")
+                and c["properties"]["Supplier Part"] == spec[ref][0], "放置身份")
         pins = c["pins"]
         require(len(pins)==2 and {p["pinNumber"] for p in pins}=={"1","2"}, "实体引脚")
         other = row["pins"]["value"]
@@ -116,8 +149,12 @@ def pin_positions(results):
     return coords
 
 
-def run():
-    lab,path,sid,base,state = begin()
+def run(*, control=False, protected=()):
+    parts_spec = dict(PARTS)
+    if control:
+        parts_spec["LED1"]=("C2290","KT-0603W","LED0603-R-RD_WHITE",100,205)
+    lab,path,sid,base,state,allowed = begin(protected)
+    lab.record(control=control)
     project = state["project"]
     def call(kind, step, script, **kwargs):
         check_target(lab,path,sid,base)
@@ -130,9 +167,9 @@ def run():
         return result
     initial = source_hashes(path)
     lab.record(baseline=initial, build=BUILD, invocation_ms=lab.invocation_ms)
-    rows = lab.invoke(sid,"discover",DISCOVER,dict(codes=[v[0] for v in PARTS.values()]))
+    rows = lab.invoke(sid,"discover",DISCOVER,dict(codes=[v[0] for v in parts_spec.values()]))
     parts = []
-    for ref,(code,name,fp,x,y) in PARTS.items():
+    for ref,(code,name,fp,x,y) in parts_spec.items():
         matches = [r for row in rows if row["code"] == code for r in row["rows"]
                    if r["code"] == code and r["name"] == r["part"] == name
                    and r["footprint"]["name"] == fp and r["symbol"]["uuid"] and r["footprint"]["uuid"]]
@@ -141,7 +178,7 @@ def run():
     placement = PLACE.replace("pins.value.length !== 2", "![0,2].includes(pins.value.length)")
     placed = call("sch","place",placement,parts=parts)
     require(placed["stage"] == "placed", "放置")
-    coords = pin_positions(placed["results"])
+    coords = pin_positions(placed["results"],parts_spec)
     for name,(a,b) in NETS.items():
         line = LINES[name]
         require(coords[tuple(a)] == line[:2] and coords[tuple(b)] == line[-2:], "几何 " + name)
@@ -149,13 +186,16 @@ def run():
         wire = call("sch","wire-"+name,WIRE,net=name,line=line)
         require(wire["result"]["ok"] is True and wire["persisted"]["ok"] is True, "持久化")
     sch = call("sch","read-sch",READ_SCH)["netlist"]
-    verify(sch,project,"schematic")
+    verify(sch,project,"schematic",parts_spec)
     first = erc("erc")
+    require(first["strict_pass"] is True and first["violations"]==[], "ERC 未通过")
+    checked=preflight(lab,path)
     empty = call("pcb","initial-pcb",READ_PCB)
     require(not empty["components"] and not empty["netlist"]["components"], "PCB 非空")
+    require(source_hashes(path)==checked,"导入前源变化")
     require(call("pcb","eco",ECO)["imported"] is True, "ECO")
     pcb = call("pcb","read-pcb",READ_PCB)
-    compare(project,digest(initial),sch,pcb)
+    compare(project,digest(initial),sch,pcb,parts_spec)
     require(call("pcb","save","return await eda.pcb_Document.save();") is True, "保存")
     saved = source_hashes(path)
     require(all(saved[k] != v for k,v in initial.items() if k.endswith((".esch2",".epcb2"))), "文件未更新")
@@ -164,14 +204,14 @@ def run():
     close_fixture(lab,path,sid,base)
     old = sid
     base = lab.list_sessions()
-    require(all(r["status"]=="closed" for r in base), "会话变化")
+    require({r["sessionId"] for r in base if r["status"]!="closed"}==allowed, "会话变化")
     sid = open_fixture(lab,path,base)
     require(old != sid and read_project(lab,path,sid,base,"reopened") == state, "重开身份")
     actual = call("sch","reopen-sch",READ_SCH)["netlist"]
     second = erc("reopen-erc")
     board = call("pcb","reopen-pcb",READ_PCB)
     require(actual == sch and board == pcb and source_hashes(path)==saved, "重开差异")
-    receipt = compare(project,digest(saved),actual,board)
+    receipt = compare(project,digest(saved),actual,board,parts_spec)
     check_target(lab,path,sid,base)
     close_fixture(lab,path,sid,base)
     require(source_hashes(path)==saved, "回收后变化")
@@ -181,4 +221,7 @@ def run():
 
 
 if __name__ == "__main__":
-    raise SystemExit(run())
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--control",action="store_true",help="使用已查库 C2290 隔离对照")
+    raise SystemExit(run(control=parser.parse_args().control))
