@@ -81,15 +81,27 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200,page.replace("@NONCE@",self.server.token).encode(),"text/html")
 
     def do_POST(self):
+        # Windows 上带未读正文关闭连接可能让客户端收不到拒绝响应。
+        # 只接收限长原始字节，通过来源检查后才解码或派发。
+        lengths=self.headers.get_all("Content-Length",[])
+        if (self.headers.get("Transfer-Encoding") is not None or len(lengths)!=1
+                or not re.fullmatch("[0-9]{1,4}",lengths[0]) or not 0<int(lengths[0])<=4096):
+            return self.reply(400)
+        self.connection.settimeout(5)
+        size=int(lengths[0])
+        try:
+            raw=self.rfile.read(size)
+        except OSError:
+            return self.reply(400)
+        if len(raw)!=size:
+            return self.reply(400)
         if (self.path!="/review" or self.headers.get("Host")!=self.server.host or
                 self.headers.get("Origin")!="http://"+self.server.host or
                 self.headers.get("X-WishPCB")!=self.server.token or
                 self.headers.get("Content-Type")!="application/json"):
             return self.reply(403)
         try:
-            size=int(self.headers["Content-Length"])
-            ensure(0<size<=4096,"输入过长")
-            result=dispatch(decode(self.rfile.read(size).decode("utf8")))
+            result=dispatch(decode(raw.decode("utf8")))
             body=json.dumps(dict(result,write_authorized=False,stage_approved=False)).encode()
         except Exception:
             return self.reply(400,b'{"status":"rejected"}')
