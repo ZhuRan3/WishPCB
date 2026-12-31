@@ -4,7 +4,7 @@
 *{box-sizing:border-box}body{margin:0;background:#f3f6f5;color:#142d33;font:15px/1.65 system-ui,"Microsoft Yahei",sans-serif}
 header{background:#0c2f32;color:white}header div,main{max-width:1080px;margin:auto;padding:20px 5%}header div,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 strong{font-size:21px;letter-spacing:.3px}small{font-size:13px;color:#55716f}header small{color:#a9e2ce}
-nav{display:flex;gap:22px;border-bottom:1px solid #d6e2df;margin-bottom:25px}button,input,select{border:1px solid #bbceca;border-radius:8px;background:white;padding:11px 15px;font:inherit;color:inherit;max-width:100%}
+textarea{width:100%;resize:vertical;padding:12px;font:inherit;color:inherit;border:1px solid #bbceca;border-radius:8px}nav{display:flex;flex-wrap:wrap;gap:22px;border-bottom:1px solid #d6e2df;margin-bottom:25px}button,input,select{border:1px solid #bbceca;border-radius:8px;background:white;padding:11px 15px;font:inherit;color:inherit;max-width:100%}
 button{cursor:pointer;font-weight:600}nav button{border:0;border-radius:0;background:none;padding:10px 0;border-bottom:3px solid transparent}
 nav button.active{border-color:#06745e;color:#06745e}h1{font-size:26px;margin:0}h2{font-size:17px;margin:0 0 12px}
 article{padding:23px;background:white;border-radius:14px;border:1px solid #dce6e3;margin-top:18px}
@@ -16,7 +16,7 @@ output.warn{background:#fff0de;border-color:#b35b04}footer{padding:18px 0}label{
 @media(max-width:580px){article{padding:15px}nav{gap:15px}h1{font-size:22px}.board{padding:8px}}
 </style>
 <header><div><strong>◉　WishPCB</strong><small>本地核验台　/　只读工程</small></div></header>
-<main><nav><button class="active">改名演练</button><button>实测回放</button><button>规则与工具</button></nav>
+<main><nav><button class="active">改名演练</button><button>实测回放</button><button>规则与工具</button><button>需求草稿</button></nav>
 <section><h1>开关指示灯 · 四网回路</h1><small>模拟数据　/　只改 SW_OUT 的名称，锁定其余三网及全部端点</small>
 <article class="board"><svg viewBox="0 0 690 155" role="img" aria-label="电源接口、两脚开关、电阻和 LED 的模拟连接示意图">
 <g fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M56 55H166M166 55l51 -24M390 55h130m24 0h78v68H56"/>
@@ -33,6 +33,10 @@ output.warn{background:#fff0de;border-color:#b35b04}footer{padding:18px 0}label{
 <small>可用 1–8 位大写字母或数字，以字母开头并以下划线结束。留空可恢复默认。作用于当前核验台所有页面，重启后清除。</small>
 <p>端点锁定、工程禁写和阶段审批不可修改。</p>
 <button class="run" id="apply" disabled>应用前缀</button></article><article><h2>H07 核验阶段</h2><p id="tools"></p><label>查阅规则原文<select id="rules"></select></label><pre id="text"></pre></article></section>
+<section hidden><h1>用一句话描述你的板子</h1>
+<p>先写使用场景，再补充不能改的条件和可以商量的偏好。草稿不建档，刷新前请自行保留。</p>
+<article><label>需求原话 · 最多 300 字<textarea id="wish" rows="4" maxlength="300" autocomplete="off" placeholder="例如，做一块桌面指示灯板，必须用 5V 供电，尽量双层。"></textarea></label>
+<p id="recipient"></p><button class="run" id="intake" hidden>发送原话并分类</button></article></section>
 <output id="out" aria-live="polite">正在读取本地规则…</output><footer><small>无工程写入权 · 无阶段放行权 · 演练结果不代表实板验证</small></footer></main>
 <script nonce="@NONCE@">
 const el=id=>document.getElementById(id), out=el('out')
@@ -49,11 +53,11 @@ el('apply').onclick=()=>send({action:'preferences',prefix:el('prefix').value,ver
 })
 function show(msg,warn=false){out.textContent=msg;out.className=warn?'warn':''}
 function invalidate(){revision++;show('输入已变化，请重新核验。')}
-document.querySelectorAll('input').forEach(i=>i.oninput=invalidate)
+document.querySelectorAll('input,textarea').forEach(i=>i.oninput=invalidate)
 document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{
  revision++;document.querySelectorAll('section').forEach((s,j)=>s.hidden=i!==j)
  document.querySelectorAll('nav button').forEach(c=>c.classList.toggle('active',c===b))
- show(['演练只比较模拟快照。','历史回放不能确认当前操作是否结束。','展示规则主条款，专项补充请查阅原文。'][i])
+ show(['演练只比较模拟快照。','历史回放不能确认当前操作是否结束。','展示规则主条款，专项补充请查阅原文。','H02 · 仅整理原话。分类需要你复核，不代表确认、立项或写入授权。'][i])
 })
 async function send(data,done){
  const stamp=++revision;show('正在核对…')
@@ -62,7 +66,7 @@ async function send(data,done){
  if(!response.ok)throw Error()
  const result=await response.json()
  if(stamp===revision||data.action==='info')done(result)
- }catch{if(stamp===revision)show({preferences:'应用失败。请检查前缀格式，若其他页面已修改设置请刷新。',rename:'核验未完成。请检查当前前缀和网络名，使用未占用的大写名称，最长 24 位。',history:'未能确认该实验的回读证据，请检查本地日志。',suggest:'建议未通过，检查模型配置或手动输入。',info:'未能读取工作空间规则。'}[data.action],true)}
+ }catch{if(stamp===revision)show({intake:'未生成草稿。请核对输入、模型配置与本地规则。模型改写或遗漏原文时会被拒绝。',preferences:'应用失败。请检查前缀格式，若其他页面已修改设置请刷新。',rename:'核验未完成。请检查当前前缀和网络名，使用未占用的大写名称，最长 24 位。',history:'未能确认该实验的回读证据，请检查本地日志。',suggest:'建议未通过，检查模型配置或手动输入。',info:'未能读取工作空间规则。'}[data.action],true)}
 }
 el('run').onclick=()=>send({action:'rename',name:el('name').value,fault:el('fault').checked},r=>{
  const ok=r.status==='matched'
@@ -81,11 +85,22 @@ el('history').onclick=()=>send({action:'history',sample:el('sample').value},r=>{
  lines.push('历史日志无法证明同步已结束。请保留现场，勿重复导入或关闭窗口。')
  show(lines.join('\n'),true)
 })
+el('intake').onclick=async()=>{
+ const button=el('intake')
+ button.disabled=true
+ try{
+  await send({action:'intake',prompt:el('wish').value},r=>{
+   show(['候选分类 · 原话已逐字核对，请复核含义。',...r.items.map(i=>'【'+i.label+'】'+i.text),'如有偏差，请在上方修订原话。未立项或授权。'].join('\n'))
+  })
+ }finally{button.disabled=false}
+}
 el('suggest').onclick=()=>send({action:'suggest',prompt:el('prompt').value},r=>{el('name').value=r.name;show('建议已填入，等待你核验。')})
 send({action:'info'},r=>{
  renderRule(r)
  el('provider').textContent=r.provider?r.source+' · 接收方 '+r.provider+' · 模型 '+r.model+'。点击发送前请确认接收方。':r.source+'。可以手动填写网络名。Windows 用户可双击 WishPCB-Setup.cmd，按提示配置后重新启动核验台。'
  el('ask').hidden=!r.provider
+ el('intake').hidden=!r.provider
+ el('recipient').textContent=r.provider?'接收方 '+r.provider+' · '+r.model+'。点击后发送上方原话和固定分类指令，请勿输入机密。':'可在此离线起草。启用分类需先配置模型并重启核验台。'
  el('tools').textContent=r.skills.join(' · ')+' ｜ '+r.tools.join(' · ')
  const list=el('rules');Object.keys(r.rules).sort().forEach(k=>list.add(new Option(k,k)))
  list.value='B09-008';list.onchange=()=>el('text').textContent=r.rules[list.value];list.onchange()
