@@ -56,6 +56,42 @@ class Review(unittest.TestCase):
         self.assertEqual(self.post(dict(change,prefix="",version=1))[0],200)
         self.assertEqual(self.post(req)[0],200)
 
+    def test_intake(self):
+        text="做灯板，必须 5V，尽量双层"
+        req=dict(action="intake",prompt=text)
+        parts=[["U01","做灯板，"],["U02","必须 5V，"],["U03","尽量双层"]]
+        with patch.object(w,"connection",return_value=(None,"离线")),patch.object(w,"build_opener") as op:
+            self.assertEqual(self.post(req)[0],400)
+            op.assert_not_called()
+        with patch.dict(w.os.environ,WISHPCB_CHAT_URL="https://example.invalid/chat",
+                        WISHPCB_MODEL="fake",WISHPCB_API_KEY="test"),patch.object(w,"build_opener") as op:
+            def mock_reply(value):
+                content=json.dumps(value)
+                op.return_value.open.return_value=BytesIO(json.dumps(
+                    dict(choices=[dict(message=dict(content=content))])).encode())
+            self.assertEqual(self.post(dict(req,tool="write"))[0],400)
+            op.assert_not_called()
+            mock_reply(dict(parts=parts))
+            code,r=self.post(req)
+            self.assertEqual(code,200)
+            self.assertEqual("".join(i["text"] for i in r["items"]),text)
+            self.assertEqual(r["status"],"draft")
+            sent=json.loads(op.return_value.open.call_args.args[0].data)
+            self.assertEqual(sent["messages"][1],dict(role="user",content=text))
+            self.assertEqual(set(sent),{"model","messages"})
+            for bad in (dict(parts=parts[:-1]),dict(parts=parts[::-1]),dict(parts=[["U99",text]]),
+                        dict(parts=parts,command="write"),dict(parts=[["U02",text.replace("5V","9V")]])):
+                mock_reply(bad)
+                self.assertEqual(self.post(req)[0],400)
+            mock_reply(dict(parts=[["U07",text]]))
+            code,r=self.post(req)
+            self.assertEqual(code,200)
+            self.assertFalse(r["write_authorized"] or r["stage_approved"])
+            self.assertIn("待核对",r["items"][0]["label"])
+            mock_reply(dict(parts=parts))
+            with patch.object(w,"intake_context",side_effect=["v1","v2"]):
+                self.assertEqual(self.post(req)[0],400)
+
     def test_model(self):
         with patch.dict(w.os.environ,WISHPCB_CHAT_URL="https://example.invalid/chat",
                         WISHPCB_MODEL="fake",WISHPCB_API_KEY="test"),patch.object(w,"build_opener") as mock:
