@@ -51,19 +51,25 @@ class Case(unittest.TestCase):
     def test_observation_chain(self):
         from copy import deepcopy
         opened=dict(event="session_opened",session="s",fixture="Lab-X.eprj3")
-        rows=[opened,dict(step="eco"),{},{},dict(step="post-eco-project"),dict(command="invoke",exit_code=0)]
+        listed=dict(command="session list",exit_code=0)
+        rows=[opened,dict(step="eco"),{},{},dict(command="invoke",diagnostic=None),
+              listed,dict(opened,event="session_verified"),listed,
+              dict(step="post-eco-project"),dict(command="invoke",exit_code=0)]
         for n in (1,2):
             step=f"post-eco-{n}"
-            rows.extend([dict(opened,event="session_verified"),dict(command="session list",exit_code=0),
+            rows.extend([listed.copy(),dict(opened,event="session_verified"),listed.copy(),
                          dict(step=step),dict(command="invoke",exit_code=0),dict(step=step,result={},files={"a":"b"})])
         self.assertEqual(review.observations(rows,3),("Lab-X.eprj3",{"a":"b"}))
-        for i,change in ((5,dict(exit_code=1)),(-2,dict(exit_code=False)),(-2,dict(exit_code=1)),(-3,dict(step="post-eco-1")),
+        for i,change in ((9,dict(exit_code=1)),(6,dict(session="other")),(7,dict(exit_code=1)),
+                         (-1,dict(command="save")),(-2,dict(diagnostic=None)),(-2,dict(exit_code=False)),(-2,dict(exit_code=1)),(-3,dict(step="post-eco-1")),
                          (-4,dict(exit_code=2)),(-5,dict(session="other")),(-1,dict(step="post-eco-3"))):
             bad=deepcopy(rows)
             bad[i].update(change)
             with self.assertRaises(ValueError):
                 review.observations(bad,3)
-        for tail in (dict(step="post-eco-3"),dict(event="session_closed"),dict(step="save")):
+        for tail in (dict(step="post-eco-3"),dict(event="session_closed"),dict(step="save"),
+                     dict(command="invoke",exit_code=0),dict(command="invoke",diagnostic=None),
+                     dict(command="save",exit_code=0),listed,dict(unexpected=True)):
             with self.assertRaises(ValueError):
                 review.observations(rows+[tail],3)
 
