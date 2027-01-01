@@ -162,14 +162,21 @@ def format_report(lab,path,saved):
     return report
 
 
-def run(sample,protected=(),*,check_only=False):
+def run(sample,protected=(),*,check_only=False,template=False):
     src,raw,origin,sch,board=source(sample)
     cli=shutil.which("lceda-pro")
     reader=SessionReader(cli)
     require(reader.verify_build()==BUILD,"构建不符")
     report=validate_pcb(lambda *args:reader._query(*args)[0],src,hashes(raw))
     print("源 PCB 严格格式",report["summary"],report["fields"])
-    if not report["ok"]:
+    archive=raw
+    if template:
+        from template_profile import template_bytes, PCB
+        require(not check_only and report["summary"]["byCode"].get("SCHEMA_REQUIRED")==4 and
+                sorted(report["fields"])==sorted([["PREFERENCE","preferenceConfig"]]+[["PRIMITIVE","display"]]*3),
+                "模板仅适用于指定四缺项，其他情形停用")
+        raw={**archive,PCB:template_bytes(archive[PCB],origin["pcb"])}
+    elif not report["ok"]:
         print("源文件已存在格式错误，未创建副本或打开工程。")
         return 2
     if check_only:
@@ -179,8 +186,17 @@ def run(sample,protected=(),*,check_only=False):
     base=reader.sessions()
     allowed=set()
     for folder in protected:
-        require(re.fullmatch("eda-(loop|recovery)-[a-z0-9_-]+",folder),"保护目录")
+        require(re.fullmatch("eda-(loop|recovery|attribute)-[a-z0-9_-]+",folder),"保护目录")
+        if folder.startswith("eda-attribute-"):
+            evidence=ROOT/folder/"evidence.jsonl"
+            require(evidence.resolve(strict=True)==evidence,"保护路径变化")
+            rows=[decode(s) for s in evidence.read_text("utf8").splitlines()]
+            require(rows[-4:]==[dict(step="eco"),dict(command="invoke",exit_code=3),
+                    dict(command="invoke",error_code="REQUEST_TIMEOUT",execution_state="UNKNOWN_OR_STILL_RUNNING"),
+                    dict(command="invoke",diagnostic=None)],"未决状态不符")
         f,=(ROOT/folder).glob("Lab-*/*.eprj3")
+        if folder.startswith("eda-attribute-"):
+            require(hashes(files(f.parent))==rows[0]["initial"],"未决工程磁盘变化")
         row=select(base,f)
         require(row["headless"] is True and row["origin"]=="cli","受保护会话变化")
         allowed.add(row["sessionId"])
@@ -192,7 +208,13 @@ def run(sample,protected=(),*,check_only=False):
         dest.parent.mkdir(exist_ok=True,parents=True)
         with dest.open("xb") as f:
             f.write(data)
-    require(files(path.parent)==raw==files(src.parent),"复制变化")
+    require(files(path.parent)==raw and files(src.parent)==archive,"复制变化")
+    print("新副本",lab.workdir.name,flush=True)
+    if template:
+        report=validate_pcb(lab.cli,path,hashes(raw))
+        lab.record(event="template_profile",original=hashes(archive),report=report)
+        require(report["ok"] is True,"模板仍有严格格式错误，未打开副本")
+        print("模板严格校验",report["summary"],flush=True)
     lab.record(initial_files=hashes(raw),build=BUILD,route_version=2)
     sid=open_fixture(lab,path,base)
     state=read_project(lab,path,sid,base,"initial")
@@ -247,10 +269,10 @@ def run(sample,protected=(),*,check_only=False):
     actual=call("reopened",READ)
     geometry(actual,PATHS)
     second=call("again-drc",PCB_DRC)
-    require(hashes(files(path.parent))==saved and files(src.parent)==raw,"文件变化")
+    require(hashes(files(path.parent))==saved and files(src.parent)==archive,"文件变化")
     check_target(lab,path,sid,base)
     close_fixture(lab,path,sid,base)
-    require(hashes(files(path.parent))==saved and files(src.parent)==raw,"回收后变化")
+    require(hashes(files(path.parent))==saved and files(src.parent)==archive,"回收后变化")
     passed=clean(after,drc) and clean(actual,second)
     lab.record(receipt=receipt,passed=passed)
     print("DRC and connectivity",passed,"remaining",actual["remaining"],"groups",len(second["groups"]))
@@ -263,5 +285,7 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sample")
     parser.add_argument("--check-only",action="store_true",help="只检查归档源样例，不启动工程")
+    parser.add_argument("--template",action="store_true",help="仅为已回收的 C2290 四缺项实验创建显式配置的新模板副本")
+    parser.add_argument("--protect",action="append",default=[],help="仅保护已识别的后台实验，不对其操作")
     args=parser.parse_args()
-    raise SystemExit(run(args.sample,check_only=args.check_only))
+    raise SystemExit(run(args.sample,args.protect,check_only=args.check_only,template=args.template))

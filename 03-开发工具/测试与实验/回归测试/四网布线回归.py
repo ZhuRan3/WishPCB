@@ -8,6 +8,31 @@ import route_loop as route
 
 
 class Case(unittest.TestCase):
+    def test_template_scope(self):
+        import json
+        from template_profile import template_bytes
+        def line(kind, key, payload):
+            return (json.dumps(dict(type=kind, id=key))+"||"+json.dumps(payload)+"|\r\n").encode()
+        head=line("DOCHEAD","",dict(docType="PCB",uuid="p",editVersion="4.1.128"))
+        prefs=line("PREFERENCE","PREFERENCE",dict(routingMode="SURROUND"))
+        plain=line("PRIMITIVE",'["PRIMITIVE","PARTITION"]',dict(display=False))
+        view=b"".join(line("PRIMITIVE",'["PRIMITIVE","'+key+'",0]',dict(color=color))
+                      for key,color in [("DRC","#FFCC00"),("PROHIBITEDREGION","#9966FF"),("PARTITION","#C0C0C0")])
+        tail=b'{"type":"RULE_SELECTOR"}||'
+        data=head+plain+prefs+view+tail
+        expected=head+plain+prefs.replace(b'}|\r\n',b',"preferenceConfig":""}|\r\n')+view.replace(b'}|\r\n',b',"display":true}|\r\n')+tail
+        self.assertEqual(template_bytes(data,"p"),expected)
+        eof=line("LAYER","71",dict(use=True)).rstrip(b"|\r\n")
+        self.assertEqual(template_bytes(data[:-len(tail)]+eof,"p"),expected[:-len(tail)]+eof)
+        for bad in [expected, data.replace(head,b""), head+data, data.replace(prefs,b""),
+                    data.replace(plain,plain+view), data.replace(b"#FFCC00",b"#FFFF00"),
+                    data.replace(b'4.1.128',b'4.1.140'), data.replace(b'DRC',b'OTHER'),
+                    data.replace(b'{"color":',b'{"display":false,"color":')]:
+            with self.assertRaises(ValueError):
+                template_bytes(bad,"p")
+        with self.assertRaises(ValueError):
+            template_bytes(data,"other")
+
     def test_source_gate(self):
         from unittest.mock import patch
         path=Path("fixture.eprj3")
