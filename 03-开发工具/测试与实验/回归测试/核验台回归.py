@@ -13,6 +13,36 @@ import workbench as w
 
 
 class Startup(unittest.TestCase):
+    @unittest.skipUnless(sys.platform=="win32","Windows 启动器")
+    def test_windows_modes(self):
+        import shutil
+        import subprocess
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory(prefix="愿板 启动 ") as folder:
+            base=Path(folder)
+            script=Path(w.__file__).with_name("WishPCB-Web.cmd")
+            shutil.copyfile(script,base/script.name)
+            (base/"workbench.py").write_text('import sys;print("ARGS",*sys.argv[1:])',encoding="utf8")
+            for args,expected in [("--offline","--offline --open"),("","--profile --open"),
+                                  ("--check","--check"),("--offlin",None),("--offline --check",None)]:
+                with self.subTest(args=args):
+                    result=subprocess.run(["cmd.exe","/d","/c",script.name+" "+args],cwd=base,
+                                          capture_output=True,stdin=subprocess.DEVNULL,timeout=15)
+                    if expected is None:
+                        self.assertEqual(result.returncode,2)
+                        self.assertNotIn(b"ARGS",result.stdout)
+                    else:
+                        self.assertEqual(result.returncode,0)
+                        self.assertEqual(result.stdout.strip(),("ARGS "+expected).encode())
+
+    def test_offline_skips_profile(self):
+        with patch.object(w,"startup_check",return_value=True),patch.object(w,"connection") as config, \
+             patch.object(w,"server") as server,patch.object(w,"CONNECTION",None),patch("builtins.print"):
+            self.assertEqual(w.main(["--offline"]),0)
+            config.assert_not_called()
+            server.assert_called_once()
+            self.assertIsNone(w.CONNECTION[0])
+
     def test_check_only(self):
         with patch.object(w,"connection") as config,patch.object(w,"server") as server, patch.object(
                 w.webbrowser,"open") as browser,patch.object(w,"build_opener") as provider:
