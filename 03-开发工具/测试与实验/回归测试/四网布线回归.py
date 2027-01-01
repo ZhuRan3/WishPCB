@@ -31,23 +31,43 @@ class Case(unittest.TestCase):
             pcb.write_bytes(b"abc")
             snapshot=route.hashes(route.files(path.parent))
             result=dict(ok=True,input=dict(path=str(pcb),bytes=3),
-                        summary=dict(error=0,warning=0,info=0),problems=[])
+                        summary=dict(error=0,warning=0,info=0,byCode={}),problems=[])
             def query(*args):
                 self.assertEqual(args,("format","validate","--file",str(pcb)))
                 return result
             def validate():
                 return route.validate_pcb(query,path,snapshot)
             self.assertTrue(validate()["ok"])
-            result["problems"].append(dict(severity="error",type="PRIMITIVE",field="display"))
+            for code,codes in [("SCHEMA_REQUIRED",{"SCHEMA_REQUIRED":1}),
+                               ("REF_UNVERIFIABLE",{"REF_UNVERIFIABLE":True}),
+                               ("REF_UNVERIFIABLE",{"OTHER":1})]:
+                result.update(summary=dict(error=0,warning=0,info=1,byCode=codes),
+                              problems=[dict(severity="info",code=code)])
+                with self.assertRaises(ValueError):
+                    validate()
+            result.update(summary=dict(error=0,warning=0,info=0,byCode={}),problems=[])
+            result["problems"].append(dict(severity="error",type="PRIMITIVE",field="display",code="SCHEMA_REQUIRED"))
             with self.assertRaises(ValueError):
                 validate()
             result["summary"]["error"]=1
             with self.assertRaises(ValueError):
                 validate()
             result["ok"]=False
+            with self.assertRaises(ValueError):
+                validate()
+            result["summary"]["byCode"]={"SCHEMA_REQUIRED":1}
             self.assertFalse(validate()["ok"])
             result["problems"]=[dict(severity="error",code="COMPANION_MISSING")]
-            self.assertEqual(validate()["fields"],[("COMPANION_MISSING",None)])
+            from loop_review import format_details
+            with self.assertRaises(ValueError):
+                validate()
+            result["summary"]["byCode"]={"COMPANION_MISSING":1}
+            report=validate()
+            self.assertEqual(report["fields"],[["COMPANION_MISSING",None]])
+            self.assertEqual(format_details(report),(1,False))
+            for code in ("OTHER","SCHEMA_REQUIRED"):
+                with self.assertRaises(ValueError):
+                    format_details(dict(report,fields=[[code,None]]))
             result["input"]["path"]=str(path)
             with self.assertRaises(ValueError):
                 validate()

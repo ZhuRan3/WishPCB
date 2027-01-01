@@ -1,5 +1,6 @@
 """四网离线核验。实测超时日志只能报告阻断，独立 SIM 可比较改名前后。"""
 import argparse
+from collections import Counter
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -64,9 +65,15 @@ def format_details(report):
     fields=report["fields"]
     ensure(isinstance(fields,list) and count==len(fields)
            and all(isinstance(pair,list) and len(pair)==2 and
-                   all(isinstance(s,str) and s.strip() for s in pair) for pair in fields)
+                   isinstance(pair[0],str) and pair[0].strip() and
+                   (pair[1] is None or isinstance(pair[1],str) and pair[1].strip()) for pair in fields)
            and type(report["ok"]) is bool and report["ok"]==(count==0),"格式汇总与明细矛盾")
-    known=codes.get("SCHEMA_REQUIRED")==4 and sorted(fields)==sorted([["PREFERENCE","preferenceConfig"]]+[["PRIMITIVE","display"]]*3)
+    # 文档级错误按诊断码归档，不伪造字段名，也不能占用必填字段的错误数。
+    documents=Counter(kind for kind,field in fields if field is None)
+    ensure("SCHEMA_REQUIRED" not in documents and
+           all(n<=codes.get(code,0) for code,n in documents.items()) and
+           sum(documents.values())+codes.get("SCHEMA_REQUIRED",0)<=count,"文档级诊断与汇总矛盾")
+    known=not documents and codes.get("SCHEMA_REQUIRED")==4 and sorted(fields)==sorted([["PREFERENCE","preferenceConfig"]]+[["PRIMITIVE","display"]]*3)
     return count,known
 
 

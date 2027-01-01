@@ -1,5 +1,6 @@
 """仅用于已复验的 C2290 固定布局样例。新副本、固定几何、无生产放行。"""
 import argparse
+from collections import Counter
 from math import isclose
 from pathlib import Path
 import re
@@ -127,8 +128,21 @@ def validate_pcb(query,path,expected):
     require(isinstance(issues,list) and len(issues)==sum(summary[k] for k in ("error","warning","info"))
             and all(summary[k]==sum(p["severity"]==k for p in issues) for k in ("error","warning","info"))
             and value["ok"] is (summary["error"]==0),"格式明细与统计不符")
-    return dict(ok=value["ok"],summary=summary,
-                fields=[(p.get("type") or p["code"],p.get("field")) for p in value["problems"] if p["severity"]=="error"])
+    codes=summary.get("byCode")
+    require(isinstance(codes,dict) and all(type(n) is int and n>0 for n in codes.values())
+            and all(isinstance(p.get("code"),str) and p["code"].strip() for p in issues)
+            and dict(Counter(p["code"] for p in issues))==codes,"格式诊断码统计不符")
+    fields=[]
+    for issue in issues:
+        field=issue.get("field")
+        if issue["code"]=="SCHEMA_REQUIRED":
+            require(issue["severity"]=="error" and field is not None,"必填项诊断不完整")
+        if issue["severity"]=="error":
+            kind=issue["code"] if field is None else issue.get("type") or issue["code"]
+            require(isinstance(kind,str) and kind.strip() and
+                    (field is None or isinstance(field,str) and field.strip()),"格式诊断字段异常")
+            fields.append([kind,field])
+    return dict(ok=value["ok"],summary=summary,fields=fields)
 
 
 def format_report(lab,path,saved):
