@@ -204,6 +204,11 @@ def route_report(rows):
     entries=[r for r in rows if "result" in r and "step" in r]
     expected=["before-sch","before-pcb","initial-geometry","trial","trial-check","rest","save",
               "after","drc","reopen-sch","reopen-pcb","reopened","again-drc"]
+    header,=[r for r in rows if "initial_files" in r]
+    version=header.get("route_version",1)
+    ensure(type(version) is int and version in (1,2),"未知布线证据版本")
+    if version==2:
+        expected.insert(expected.index("save"),"before-save-pcb")
     ensure([r["step"] for r in entries]==expected,"回读链不完整")
     results={r["step"]:r["result"] for r in entries}
     ensure([r["event"] for r in rows if r.get("event") in {"session_opened","session_closed"}]
@@ -220,6 +225,8 @@ def route_report(rows):
            "文件范围变化")
     ensure(results["save"] is True and results["before-sch"]["netlist"]==results["reopen-sch"]["netlist"]
            and results["before-pcb"]==results["reopen-pcb"],"重开器件变化")
+    if version==2:
+        ensure(results["before-save-pcb"]==results["before-pcb"],"保存前器件或网表变化")
     check_pads(results["reopen-pcb"])
     receipt=compare_loop(original["project"],digest(saved),results["reopen-sch"]["netlist"],
                          results["reopen-pcb"],SPEC)
@@ -242,7 +249,7 @@ def route_report(rows):
            and not any(r.get("event")=="pcb_format" for r in rows[:-1]),"缺少唯一同版格式结果")
     errors,known=format_details(check["report"])
     valid=errors==0
-    return dict(source="route-log",status="matched" if passed and valid else "blocked",
+    return dict(source="route-log",before_save_checked=version==2,status="matched" if passed and valid else "blocked",
                 pcb_format=valid,errors=errors,electrical=passed,preference_and_display=known,
                 warnings=check["report"]["summary"]["warning"],info=check["report"]["summary"]["info"],
                 segments=len(results["reopened"]["lines"]),remaining=results["reopened"]["remaining"],

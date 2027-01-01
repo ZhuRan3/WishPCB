@@ -16,10 +16,11 @@ def fixture():
         code,model,fp = loop.PARTS[ref][:3]
         props = {"Designator":ref,"Unique ID":ref,"Supplier Part":code,"Manufacturer Part":model,
                  "FootprintName":fp,"Value":"1kΩ"}
+        props.update(Device="device-"+ref,Footprint="fp-"+ref)
         pins = {str(n):dict(number=str(n),net=name,name=["A","K"][n-1]) for n,name in enumerate(names,1)}
         components[ref] = dict(props=props,pinInfoMap=pins)
         pads = [dict(number=n,net=p["net"],owner=ref) for n,p in pins.items()]
-        physical.append(dict(id=ref,code=code,ref=ref,pads=pads,footprint=dict(name=fp)))
+        physical.append(dict(id=ref,code=code,ref=ref,pads=pads,footprint=dict(name=fp,uuid="fp-"+ref)))
     sch = dict(projectId="p",version="2.0.0",components=components)
     return sch, dict(components=physical,netlist=deepcopy(sch))
 
@@ -30,6 +31,32 @@ class Case(unittest.TestCase):
         pcb["netlist"]["components"].clear()
         with self.assertRaises(ValueError):
             loop.compare("p","rev",sch,pcb)
+
+    def test_read_only_incident(self):
+        import json
+        from eco_readback import diagnose
+        sch,pcb=fixture()
+        pcb["netlist"]["components"].clear()
+        links=[dict(id=k,uid=k,device="device-"+k) for k in sch["components"]]
+        data=dict(board=deepcopy(pcb),file=json.dumps(pcb["netlist"]),names=list(loop.NETS),
+                  links=links,remaining=0,more=False)
+        def check():
+            return diagnose(dict(project="p"),sch,pcb,data)
+        self.assertEqual(check()["nested_devices"],0)
+        links[0]["device"]=dict(uuid=links[0]["device"])
+        result=check()
+        self.assertEqual((result["nested_devices"],result["status"]),(1,"blocked"))
+        self.assertFalse(result["write_authorized"] or result["connectivity_verified"] or result["stage_approved"])
+        for key,value in (("more",True),("remaining",False),("file",json.dumps(sch)),
+                          ("names",[]),("links",links+links)):
+            old=data[key]
+            data[key]=value
+            with self.assertRaises(ValueError):
+                check()
+            data[key]=old
+        links[0]["device"]["uuid"]="other"
+        with self.assertRaises(ValueError):
+            check()
 
     def test_schema(self):
         empty=dict(ok=True,summary=dict(error=0,warning=0,info=0),problems=[])
@@ -64,6 +91,9 @@ class Case(unittest.TestCase):
             lambda s,p: p["components"][0]["pads"][0].update(owner="bad"),
             lambda s,p: p["components"][1]["pads"].pop(),
             lambda s,p: p["netlist"].update(projectId="other"),
+            lambda s,p: p["netlist"]["components"]["J1"]["props"].update(Device="other"),
+            lambda s,p: p["components"][0]["footprint"].update(uuid="wrong"),
+            lambda s,p: s["components"]["R1"]["props"].pop("Footprint"),
             lambda s,p: s["components"]["R1"]["props"].update(Value="0"),
             lambda s,p: p["netlist"]["components"].pop("SW1"),
             lambda s,p: s["components"]["SW1"]["props"].update({"FootprintName":"other"}),
