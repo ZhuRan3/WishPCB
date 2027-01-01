@@ -114,26 +114,42 @@ def saved_delta(raw,current,path,pcb):
     require(old==new,"索引出现非目标 PCB 版本或时间变化")
 
 
-def format_report(lab,path):
+def validate_pcb(query,path,expected):
     pcb=path.parent/"pcb/PCB1.epcb2"
     before=hashes(files(path.parent))
-    require(pcb.resolve(strict=True)==pcb,"文件路径")
-    value=lab.cli("format","validate","--file",str(pcb))
+    require(before==expected and pcb.resolve(strict=True)==pcb,"格式检查前文件变化")
+    value=query("format","validate","--file",str(pcb))
     require(before==hashes(files(path.parent)) and Path(value["input"]["path"]).resolve()==pcb
             and value["input"]["bytes"]==pcb.stat().st_size,"PCB 格式检查对象变化")
     summary=value["summary"]
     require(all(type(summary[k]) is int and summary[k]>=0 for k in ("error","warning","info")),"格式统计异常")
-    report=dict(ok=value["ok"] is True and summary["error"]==0,summary=summary,
-                fields=[(p["type"],p["field"]) for p in value["problems"] if p["severity"]=="error"])
-    lab.record(event="pcb_format",report=report,files=before)
+    issues=value["problems"]
+    require(isinstance(issues,list) and len(issues)==sum(summary[k] for k in ("error","warning","info"))
+            and all(summary[k]==sum(p["severity"]==k for p in issues) for k in ("error","warning","info"))
+            and value["ok"] is (summary["error"]==0),"格式明细与统计不符")
+    return dict(ok=value["ok"],summary=summary,
+                fields=[(p.get("type") or p["code"],p.get("field")) for p in value["problems"] if p["severity"]=="error"])
+
+
+def format_report(lab,path,saved):
+    report=validate_pcb(lab.cli,path,saved)
+    lab.record(event="pcb_format",report=report,files=saved)
     return report
 
 
-def run(sample,protected=()):
+def run(sample,protected=(),*,check_only=False):
     src,raw,origin,sch,board=source(sample)
     cli=shutil.which("lceda-pro")
     reader=SessionReader(cli)
-    require(reader.verify_build()==BUILD and reader._query("mode","query")[0]["mode"] in
+    require(reader.verify_build()==BUILD,"构建不符")
+    report=validate_pcb(lambda *args:reader._query(*args)[0],src,hashes(raw))
+    print("源 PCB 严格格式",report["summary"],report["fields"])
+    if not report["ok"]:
+        print("源文件已存在格式错误，未创建副本或打开工程。")
+        return 2
+    if check_only:
+        return 0
+    require(reader._query("mode","query")[0]["mode"] in
             ("OFFLINE","HALF_OFFLINE"),"构建或模式")
     base=reader.sessions()
     allowed=set()
@@ -212,7 +228,7 @@ def run(sample,protected=()):
     passed=clean(after,drc) and clean(actual,second)
     lab.record(receipt=receipt,passed=passed)
     print("DRC and connectivity",passed,"remaining",actual["remaining"],"groups",len(second["groups"]))
-    report=format_report(lab,path)
+    report=format_report(lab,path,saved)
     print("PCB format",report["ok"],"errors",report["summary"]["error"])
     return 0 if passed and report["ok"] else 2
 
@@ -220,4 +236,6 @@ def run(sample,protected=()):
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sample")
-    raise SystemExit(run(parser.parse_args().sample))
+    parser.add_argument("--check-only",action="store_true",help="只检查归档源样例，不启动工程")
+    args=parser.parse_args()
+    raise SystemExit(run(args.sample,check_only=args.check_only))
