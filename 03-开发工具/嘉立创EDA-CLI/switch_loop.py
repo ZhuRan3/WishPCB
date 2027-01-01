@@ -26,6 +26,19 @@ def schema_ok(value):
                 p["severity"]==rules[p["code"]] for p in problems),"原理图格式未通过")
 
 
+def require_empty_pcb(board, project):
+    require(isinstance(board, dict) and board.get("components") == [], "PCB 实体非空或回读不完整")
+    net = board.get("netlist")
+    require(isinstance(net, dict) and net.get("version") == "2.0.0" and
+            isinstance(project, str) and project.strip() and net.get("projectId") == project and
+            net.get("components") == {}, "PCB 网表非空、身份不符或回读不完整")
+
+
+def require_clean_erc(result):
+    require(isinstance(result, dict) and result.get("status") == "checked" and
+            result.get("strict_pass") is True and result.get("violations") == [], "ERC 未通过或回读不完整")
+
+
 def preflight(lab,path):
     page=path.parent/"sch/Schematic1/P1.esch2"
     require(page.resolve(strict=True)==page,"图页路径")
@@ -204,10 +217,10 @@ def run(*, control=False, protected=()):
     sch = call("sch","read-sch",READ_SCH)["netlist"]
     verify(sch,project,"schematic",parts_spec)
     first = erc("erc")
-    require(first["strict_pass"] is True and first["violations"]==[], "ERC 未通过")
+    require_clean_erc(first)
     checked=preflight(lab,path)
     empty = call("pcb","initial-pcb",READ_PCB)
-    require(not empty["components"] and not empty["netlist"]["components"], "PCB 非空")
+    require_empty_pcb(empty, project)
     require(source_hashes(path)==checked,"导入前源变化")
     print("原理图预检和 ERC 通过，空板同步一次",flush=True)
     require(call("pcb","eco",ECO)["imported"] is True, "ECO")
@@ -226,6 +239,7 @@ def run(*, control=False, protected=()):
     require(old != sid and read_project(lab,path,sid,base,"reopened") == state, "重开身份")
     actual = call("sch","reopen-sch",READ_SCH)["netlist"]
     second = erc("reopen-erc")
+    require_clean_erc(second)
     board = call("pcb","reopen-pcb",READ_PCB)
     require(actual == sch and board == pcb and source_hashes(path)==saved, "重开差异")
     receipt = compare(project,digest(saved),actual,board,parts_spec)
@@ -234,8 +248,6 @@ def run(*, control=False, protected=()):
     require(source_hashes(path)==saved, "回收后变化")
     lab.record(receipt=receipt,erc_clean=first["strict_pass"] and second["strict_pass"])
     print("4 nets matched; ERC counts",len(first["violations"]),len(second["violations"]))
-    if not (first["strict_pass"] and second["strict_pass"]):
-        return 2
     if control:
         from route_loop import source, validate_pcb
         src,raw,*_=source(lab.workdir.name)
