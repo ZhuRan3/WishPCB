@@ -80,6 +80,23 @@ class Case(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate()
 
+    def test_historical_receipt(self):
+        detail={"match":True}
+        request=dict(version="1",tool="nets.compare",task="S13-switch-loop",event="H07",
+                     operation="offline.compare",input_digest="1"*64,context="2"*64,implementation="3"*64)
+        current=dict(status="matched",request=request,detail=detail,result_digest=route.digest(detail),
+                     write_authorized=False,stage_approved=False)
+        self.assertTrue(route.check_receipt(deepcopy(current),current))
+        history=dict(current,request=dict(request,implementation="4"*64))
+        self.assertFalse(route.check_receipt(history,current))
+        for key in ("version","tool","task","event","operation","input_digest","context","implementation","extra"):
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                route.check_receipt(dict(history,request=dict(history["request"],**{key:"changed"})),current)
+        for change in (dict(status="blocked"),dict(write_authorized=0),dict(stage_approved=True),
+                       dict(result_digest="0"*64),dict(detail={"match":1}),dict(extra=True),dict(request=None)):
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                route.check_receipt(dict(history,**change),current)
+
     def test_geometry(self):
         lines=[]
         for name,points in route.PATHS.items():
