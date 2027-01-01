@@ -136,22 +136,39 @@ def observations(rows,timeout):
     ensure(opened["session"] and opened["fixture"],"缺少会话身份")
     verified=dict(event="session_verified",session=opened["session"],fixture=opened["fixture"])
     def success(row,command):
-        return row.get("command")==command and type(row.get("exit_code")) is int and row["exit_code"]==0
+        return (set(row)=={"command","exit_code"} and row["command"]==command
+                and type(row["exit_code"]) is int and row["exit_code"]==0)
 
     sequence=[]
     saved=None
     count=0
     for i in range(timeout+1,len(rows)):
         row=rows[i]
+        # 旧版 CLI 紧跟超时写一条空诊断，它不是新查询。其余记录逐条归属。
+        if i==timeout+1 and row=={"command":"invoke","diagnostic":None}:
+            continue
         if "event" in row:
-            ensure(row==verified,"超时后会话或工程变化")
+            ensure(row==verified and i>timeout+1 and i+1<len(rows)
+                   and success(rows[i-1],"session list") and success(rows[i+1],"session list"),
+                   "超时后会话或工程变化")
+            continue
         if "step" not in row:
+            if success(row,"session list"):
+                ensure((i>timeout+1 and rows[i-1]==verified) or (i+1<len(rows) and rows[i+1]==verified),
+                       "孤立会话清单")
+            else:
+                ensure(success(row,"invoke") and i>timeout+1 and set(rows[i-1])=={"step"},
+                       "未归属的超时后命令")
             continue
         step=row["step"]
         sequence.append(step)
         if "result" not in row:
-            ensure(i+1<len(rows) and success(rows[i+1],"invoke"),"超时后查询未成功")
+            ensure(set(row)=={"step"} and i+1<len(rows) and success(rows[i+1],"invoke"),"超时后查询未成功")
+            if step!="diag-net":
+                ensure(i>=timeout+4 and rows[i-2]==verified and success(rows[i-1],"session list"),
+                       "查询前缺少会话复核")
             continue
+        ensure(set(row)=={"step","result","source" if step=="diagnostic" else "files"},"回读结果存在额外记录")
         if step=="diagnostic":
             ensure(rows[i-2]=={"step":"diag-net"} and rows[i-4]=={"step":"diag-project"},"诊断失败")
             continue
