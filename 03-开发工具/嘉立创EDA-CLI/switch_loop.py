@@ -38,6 +38,23 @@ def preflight(lab,path):
     return before
 
 
+def protected_sessions(base,protected):
+    from live_readback import select
+    from loop_review import incident
+    allowed=set()
+    for folder in protected:
+        evidence=incident(folder)
+        require(evidence["stable"] is True and evidence["disk_checked"] is True and
+                evidence["write_authorized"] is False,"未确认保护现场")
+        target,=(ROOT/folder).glob("Lab-*/*.eprj3")
+        item=select(base,target)
+        require(item["headless"] is True and item["origin"]=="cli","保护窗口变化")
+        allowed.add(item["sessionId"])
+    require(len(allowed)==len(protected) and
+            {s["sessionId"] for s in base if s["status"]!="closed"}==allowed,"其他活动窗口或重复指定")
+    return allowed
+
+
 def begin(protected=()):
     cli = shutil.which("lceda-pro")
     require(cli and ROOT.resolve(strict=True) == ROOT, "环境异常")
@@ -45,17 +62,10 @@ def begin(protected=()):
     require(reader.verify_build() == BUILD and reader._query("mode", "query")[0]["mode"]
             in ("OFFLINE", "HALF_OFFLINE"), "仅限同版本本地模式")
     base = reader.sessions()
-    from live_readback import select
-    import re
-    allowed=set()
-    for folder in protected:
-        require(re.fullmatch("eda-(loop|recovery)-[a-z0-9_-]+",folder),"隔离目录异常")
-        target,=(ROOT/folder).glob("Lab-*/*.eprj3")
-        item=select(base,target)
-        require(item["headless"] is True and item["origin"]=="cli","保护窗口变化")
-        allowed.add(item["sessionId"])
-    require({s["sessionId"] for s in base if s["status"]!="closed"}==allowed,"其他活动窗口")
+    allowed=protected_sessions(base,protected)
+    require(reader.sessions()==base,"准备期间会话变化")
     lab = LoopLab(cli, Path(tempfile.mkdtemp(prefix="eda-loop-", dir=ROOT)))
+    print("新实验目录",lab.workdir.name,flush=True)
     path = create_fixture(lab.workdir)
     sid = open_fixture(lab, path, base)
     state = read_project(lab, path, sid, base, "initial")
@@ -155,6 +165,7 @@ def pin_positions(results,spec=PARTS):
 
 
 def run(*, control=False, protected=()):
+    require(control is True,"本机新建仅限 C2290，禁止重放未决 C2286")
     parts_spec = dict(PARTS)
     if control:
         parts_spec["LED1"]=("C2290","KT-0603W","LED0603-R-RD_WHITE",100,205)
@@ -198,6 +209,7 @@ def run(*, control=False, protected=()):
     empty = call("pcb","initial-pcb",READ_PCB)
     require(not empty["components"] and not empty["netlist"]["components"], "PCB 非空")
     require(source_hashes(path)==checked,"导入前源变化")
+    print("原理图预检和 ERC 通过，空板同步一次",flush=True)
     require(call("pcb","eco",ECO)["imported"] is True, "ECO")
     pcb = call("pcb","read-pcb",READ_PCB)
     compare(project,digest(initial),sch,pcb,parts_spec)
@@ -222,11 +234,29 @@ def run(*, control=False, protected=()):
     require(source_hashes(path)==saved, "回收后变化")
     lab.record(receipt=receipt,erc_clean=first["strict_pass"] and second["strict_pass"])
     print("4 nets matched; ERC counts",len(first["violations"]),len(second["violations"]))
-    return 0 if first["strict_pass"] and second["strict_pass"] else 2
+    if not (first["strict_pass"] and second["strict_pass"]):
+        return 2
+    if control:
+        from route_loop import source, validate_pcb
+        src,raw,*_=source(lab.workdir.name)
+        require(src==path,"复核目标变化")
+        reader=SessionReader(lab.executable)
+        require(reader.verify_build()==BUILD,"构建变化")
+        from live_readback import hashes
+        report=validate_pcb(lambda *args:reader._query(*args)[0],path,hashes(raw))
+        print("PCB 严格格式",report["summary"],report["fields"])
+        if not report["ok"]:
+            print("同步与重开已验证，格式阻断。勿重新导入，勿投板。")
+            return 2
+    return 0
 
 
 if __name__ == "__main__":
     import argparse
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--control",action="store_true",help="使用已查库 C2290 隔离对照")
-    raise SystemExit(run(control=parser.parse_args().control))
+    parser.add_argument("--protect",action="append",default=[],help="只保护已核验的后台未决实验目录名，可重复")
+    args=parser.parse_args()
+    if not args.control:
+        parser.error("未决 C2286 禁止重放。仅可用 --control 新建 C2290 测试工程")
+    raise SystemExit(run(control=True,protected=args.protect))

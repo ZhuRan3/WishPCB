@@ -26,6 +26,36 @@ def fixture():
 
 
 class Case(unittest.TestCase):
+    def test_no_implicit_eco(self):
+        from unittest.mock import patch
+        with patch.object(loop,"begin") as begin:
+            for value in (False, None, 1):
+                with self.assertRaises(ValueError):
+                    loop.run(control=value)
+            begin.assert_not_called()
+
+    def test_protected_sessions(self):
+        from unittest.mock import patch
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            name="eda-probe-sim"
+            folder=root/name/"Lab-1234567890"
+            folder.mkdir(parents=True)
+            (folder/"Lab-1234567890.eprj3").touch()
+            row=dict(sessionId="sim",status="alive",headless=True,origin="cli")
+            proof=dict(stable=True,disk_checked=True,write_authorized=False)
+            with patch.object(loop,"ROOT",root), patch("loop_review.incident",return_value=proof), \
+                 patch("live_readback.select",return_value=row):
+                self.assertEqual(loop.protected_sessions([row],[name]),{"sim"})
+                for base,names in (([row],[]),([row],[name,name]),([row,dict(row,sessionId="other")],[name])):
+                    with self.assertRaises(ValueError):
+                        loop.protected_sessions(base,names)
+                for target,key,value in ((row,"headless",False),(row,"origin","user"),
+                                         (proof,"stable",False),(proof,"disk_checked",False)):
+                    with patch.dict(target,{key:value}), self.assertRaises(ValueError):
+                        loop.protected_sessions([row],[name])
+
     def test_partial_eco(self):
         sch,pcb = fixture()
         pcb["netlist"]["components"].clear()
