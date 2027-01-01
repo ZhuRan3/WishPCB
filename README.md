@@ -36,6 +36,14 @@
 
 ## 本地安装与三个可运行案例
 
+完整解压后，可在 Windows 仓库根运行一次[离线验收](03-开发工具/测试与实验/回归测试/README.md)。需要 Python 3.14 和 Git。按顺序复验隔离 Hook、S17、模拟工作流、规则、受管工具和核验台。不会启用真实 Hook 或连接模型、EDA。
+
+~~~powershell
+python -E -s -B -X utf8 03-开发工具/测试与实验/回归测试/离线验收.py
+~~~
+
+已有测试专用 Playwright 和 Edge 时，可在命令末尾加 `--browser`。只想体验页面可直接使用上方 Windows 启动入口。
+
 已测试环境为 Windows、PowerShell、Git、Python 3.14。先安装 Git 与 Python 并将两者加入 PATH。下面三个离线测试只使用 Python 标准库和 Git，无需安装 EDA 或配置密钥。
 
 ~~~powershell
