@@ -15,6 +15,8 @@ intent = dict(project="SIM-LED", scope="loop", baseline="R1", complete=True, in_
 })
 sch, pcb = deepcopy(intent), deepcopy(intent)
 sch["role"], pcb["role"] = "schematic", "pcb"
+for observed in (sch, pcb):
+    del observed["fixed_names"]
 pcb["nets"]["N3"] = pcb["nets"].pop("LIGHT")[::-1]
 assert compare(intent, sch, pcb)["match"]
 for side in ("schematic","pcb"):
