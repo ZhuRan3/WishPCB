@@ -30,6 +30,12 @@ class Readback(unittest.TestCase):
                          ("matched", ["LED2"], 1))
         self.assertFalse(result["write_authorized"] or result["stage_approved"])
 
+    def test_blocked_upstream(self):
+        data = batch()
+        data["inputs"]["observed"]["status"] = "blocked"
+        with self.assertRaisesRegex(gate.Rejected, "快照字段"):
+            self.review(data)
+
     def test_no_progress(self):
         self.assertEqual(self.review(self.first)["status"], "unchanged")
 

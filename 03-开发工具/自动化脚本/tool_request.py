@@ -76,6 +76,17 @@ def prepare(bundle):
         snapshot = inputs[role]
         ensure(isinstance(snapshot, dict) and all(snapshot.get(k) == v for k, v in target.items()),
                 "快照与宿主目标不一致")
+        # 不忽略未解释的上游状态、执行结果或授权字段。
+        expected = set(fields)
+        if tool == "batch.compare":
+            expected.add("objects")
+        else:
+            expected.update(("role", "nets"))
+            if role == "intent":
+                expected.add("fixed_names")
+        if role != "plan":
+            expected.update(("complete", "in_flight"))
+        ensure(set(snapshot) == expected, "快照字段与角色不符，须核对上游状态及输入来源")
         if role != "plan":
             ensure(snapshot.get("complete") is True and snapshot.get("in_flight") is False,
                     "快照未完整回读或仍有在途操作")
