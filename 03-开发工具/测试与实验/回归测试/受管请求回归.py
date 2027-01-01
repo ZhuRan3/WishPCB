@@ -68,6 +68,16 @@ class Gate(unittest.TestCase):
         with self.assertRaises(gate.Rejected):
             gate.prepare(dict(batch(), tool="rules.lookup"))
 
+    def test_uninterpreted_snapshot_fields(self):
+        for make in (batch, nets):
+            for role in make()["inputs"]:
+                for key, value in (("status", "blocked"), ("execution_state", "UNKNOWN_OR_STILL_RUNNING"),
+                                   ("write_authorized", True), ("stage_approved", True)):
+                    data = make()
+                    data["inputs"][role][key] = value
+                    with self.subTest(role=role, key=key), self.assertRaisesRegex(gate.Rejected, "快照字段"):
+                        gate.prepare(data)
+
     def test_stale_snapshot(self):
         data = batch(1)
         req = gate.prepare(data)
