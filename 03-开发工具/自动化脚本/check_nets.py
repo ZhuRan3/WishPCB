@@ -7,7 +7,14 @@ import sys
 from reconcile_batch import load, require, label
 
 
+TARGET = ("project", "baseline", "scope")
+_COMMON = frozenset((*TARGET, "role", "nets", "complete", "in_flight"))
+SNAPSHOTS = {"intent": _COMMON | {"fixed_names"}, "schematic": _COMMON, "pcb": _COMMON}
+
+
 def normalize(data, role):
+    require(isinstance(data, dict) and data.keys() == SNAPSHOTS[role],
+            role + " 快照字段不符，须核对上游状态及输入来源")
     require(data.get("role") == role, f"预期 {role} 快照")
     require(data.get("complete") is True and data.get("in_flight") is False,
             role + " 未完整回读或仍有在途操作")
@@ -29,7 +36,8 @@ def normalize(data, role):
 
 
 def compare(plan, sch, pcb):
-    for field in ("project", "baseline", "scope"):
+    require(all(isinstance(item, dict) for item in (plan, sch, pcb)), "快照必须为对象")
+    for field in TARGET:
         value = plan.get(field)
         require(label(value) and value == sch.get(field) == pcb.get(field),
                 field + " 缺失或不一致")

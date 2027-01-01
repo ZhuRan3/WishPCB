@@ -78,6 +78,24 @@ class Gate(unittest.TestCase):
                     with self.subTest(role=role, key=key), self.assertRaisesRegex(gate.Rejected, "快照字段"):
                         gate.prepare(data)
 
+    def test_standalone_contract(self):
+        for make, compare, roles in (
+                (batch, gate.reconcile_batch.compare, ("plan", "observed")),
+                (nets, gate.check_nets.compare, ("intent", "schematic", "pcb"))):
+            inputs = make()["inputs"]
+            compare(*(inputs[key] for key in roles))
+            for role in roles:
+                for field, value in (("status", "blocked"), ("execution_state", "UNKNOWN_OR_STILL_RUNNING"),
+                                     ("write_authorized", True), ("stage_approved", True)):
+                    altered = deepcopy(inputs)
+                    altered[role][field] = value
+                    with self.subTest(role=role, field=field), self.assertRaisesRegex(ValueError, "快照字段"):
+                        compare(*(altered[key] for key in roles))
+        data = nets()["inputs"]
+        data["pcb"]["fixed_names"] = ["GND"]
+        with self.assertRaisesRegex(ValueError, "快照字段"):
+            gate.check_nets.compare(data["intent"], data["schematic"], data["pcb"])
+
     def test_stale_snapshot(self):
         data = batch(1)
         req = gate.prepare(data)

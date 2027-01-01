@@ -29,10 +29,8 @@ STARTUP_FILES = startup_files()
 
 # 只调用显式导入的纯比较函数，注册表中的路径或参数从不作为命令执行。
 PROFILES = {
-    "batch.compare": ("H06", ("cli", "verify"), ("plan", "observed"),
-                      ("project", "baseline", "document", "batch", "unit")),
-    "nets.compare": ("H07", ("schematic", "pcb", "verify"), ("intent", "schematic", "pcb"),
-                     ("project", "baseline", "scope")),
+    "batch.compare": ("H06", ("cli", "verify"), reconcile_batch.SNAPSHOTS, reconcile_batch.TARGET),
+    "nets.compare": ("H07", ("schematic", "pcb", "verify"), check_nets.SNAPSHOTS, check_nets.TARGET),
 }
 
 
@@ -77,16 +75,7 @@ def prepare(bundle):
         ensure(isinstance(snapshot, dict) and all(snapshot.get(k) == v for k, v in target.items()),
                 "快照与宿主目标不一致")
         # 不忽略未解释的上游状态、执行结果或授权字段。
-        expected = set(fields)
-        if tool == "batch.compare":
-            expected.add("objects")
-        else:
-            expected.update(("role", "nets"))
-            if role == "intent":
-                expected.add("fixed_names")
-        if role != "plan":
-            expected.update(("complete", "in_flight"))
-        ensure(set(snapshot) == expected, "快照字段与角色不符，须核对上游状态及输入来源")
+        ensure(snapshot.keys() == roles[role], "快照字段与角色不符，须核对上游状态及输入来源")
         if role != "plan":
             ensure(snapshot.get("complete") is True and snapshot.get("in_flight") is False,
                     "快照未完整回读或仍有在途操作")

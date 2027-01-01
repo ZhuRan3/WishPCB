@@ -5,6 +5,13 @@ import sys
 from pathlib import Path
 
 
+TARGET = ("project", "document", "baseline", "batch", "unit")
+SNAPSHOTS = {
+    "plan": frozenset((*TARGET, "objects")),
+    "observed": frozenset((*TARGET, "objects", "complete", "in_flight")),
+}
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -42,7 +49,10 @@ def index(rows):
 
 
 def compare(plan, observed):
-    for field in ('project', 'document', 'baseline', 'batch', 'unit'):
+    for role, data in (("plan", plan), ("observed", observed)):
+        require(isinstance(data, dict) and data.keys() == SNAPSHOTS[role],
+                role + " 快照字段不符，须核对上游状态及输入来源")
+    for field in TARGET:
         require(label(plan.get(field)) and plan[field] == observed.get(field),
                 f'{field} 缺失或不一致')
     require(observed.get('complete') is True, '回读范围未确认完整')
