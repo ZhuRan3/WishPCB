@@ -112,6 +112,11 @@ def compare(project, baseline, sch, pcb, spec=PARTS):
             and len({c["id"] for c in parts}) == 4, "ECO 身份")
     for c in parts:
         ref = c["ref"]
+        left=sch["components"][ids[ref]]["props"]
+        right=pcb["netlist"]["components"][ids[ref]]["props"]
+        require(all(isinstance(left.get(k),str) and left[k].strip() and left[k]==right.get(k)
+                    for k in ("Device","Footprint")) and c["footprint"].get("uuid")==left["Footprint"],
+                "库器件或封装标识变化 " + ref)
         require(c["id"] and c["code"] == spec[ref][0] and c["footprint"]["name"] == spec[ref][2]
                 and all(p["owner"] == c["id"] for p in c["pads"])
                 and sorted((p["number"],p["net"]) for p in c["pads"]) == sorted(endpoints(ref).items()),

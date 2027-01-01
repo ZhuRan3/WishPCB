@@ -168,7 +168,7 @@ def run(sample,protected=(),*,check_only=False):
         with dest.open("xb") as f:
             f.write(data)
     require(files(path.parent)==raw==files(src.parent),"复制变化")
-    lab.record(initial_files=hashes(raw),build=BUILD)
+    lab.record(initial_files=hashes(raw),build=BUILD,route_version=2)
     sid=open_fixture(lab,path,base)
     state=read_project(lab,path,sid,base,"initial")
     project=state["project"]
@@ -202,6 +202,7 @@ def run(sample,protected=(),*,check_only=False):
     rest={k:v for k,v in PATHS.items() if k not in first}
     final=call("rest",WRITE,before=refreshed,first=False,batch=rest)
     geometry(final,PATHS)
+    require(call("before-save-pcb",READ_PCB)==board,"保存前器件或网表变化")
     require(call("save","return await eda.pcb_Document.save();") is True,"保存")
     after=call("after",READ)
     geometry(after,PATHS)
