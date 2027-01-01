@@ -48,9 +48,14 @@ output.warn{background:#fff0de;border-color:#b35b04}footer{padding:18px 0}label{
 <p id="fromFile" hidden>来自本地文件 · 原话、模型建议和人工选择均待重新核对。</p>
 <label>需求原话 · 最多 300 字<textarea id="wish" rows="4" maxlength="300" autocomplete="off" placeholder="例如，做一块桌面指示灯板，必须用 5V 供电，尽量双层。"></textarea></label>
 <p id="recipient"></p><div class="row"><button id="manual" disabled>按行整理 · 离线</button><button class="run" id="intake" hidden>发送原话并分类</button></div>
-<small>改动原话会清空下方分类。人工选择仅保留在此页，不会发给模型。</small></article>
+<small>改动原话会清空下方分类和待决记录，请先下载留存。人工选择仅保留在此页，不会发给模型。</small></article>
 <article id="review" hidden><h2>逐项复核</h2><p>只需处理有疑问的内容。留空表示尚未复核。</p>
-<div id="segments"></div></article>
+<div id="segments"></div>
+<div id="pending" hidden><h2>待决事项</h2><p id="pendingCount"></p>
+<label>逐条补充<select id="pendingItem"></select></label>
+<label>影响哪些决定<input id="impact" maxlength="160" autocomplete="off" placeholder="例如，影响接口选择"></label>
+<label>何时重新讨论<input id="revisit" maxlength="160" autocomplete="off" placeholder="例如，电池规格确认后"></label>
+<small>两项都可暂留空。记录只保存在本地草稿，补齐后仍为待定。</small></div></article>
 <article><p>下载包含原话和当前分类的明文 JSON。请先移除密钥和隐私。不会自动建档或授权。</p>
 <button id="download">下载本地草稿</button></article></section>
 <output id="out" aria-live="polite">正在读取本地规则…</output><footer><small>无工程写入权 · 无阶段放行权 · 演练结果不代表实板验证</small></footer></main>
@@ -144,6 +149,37 @@ function protectChoices(){
  el('manual').disabled=changed||!Object.keys(kinds).length
  el('intake').disabled=changed||classifying
 }
+function pendingCount(){
+ const rows=segments.filter(i=>i.user==='U08')
+ const missing=rows.filter(i=>!i.pending?.impact.trim()||!i.pending?.revisit.trim()).length
+ el('pendingCount').textContent=rows.length+' 项待定，'+missing+' 项待补影响或重访条件。'
+}
+function loadPending(){
+ const item=segments[el('pendingItem').value]
+ for(const key of ['impact','revisit'])el(key).value=item?.pending?.[key]??''
+ pendingCount()
+}
+function renderPending(){
+ const list=el('pendingItem'),previous=list.value
+ list.replaceChildren()
+ segments.forEach((item,index)=>{
+  if(item.user==='U08')list.add(new Option((index+1)+' · '+item.text,String(index)))
+ })
+ if(previous&&segments[previous]?.user==='U08')list.value=previous
+ el('pending').hidden=!list.length
+ loadPending()
+}
+el('pendingItem').onchange=loadPending
+for(const key of ['impact','revisit'])el(key).oninput=()=>{
+ revision++
+ const item=segments[el('pendingItem').value]
+ if(item?.user!=='U08')return
+ const impact=el('impact').value,revisit=el('revisit').value
+ if(impact||revisit)item.pending={impact,revisit}
+ else delete item.pending
+ pendingCount()
+ show('记录仅留在本页，请下载草稿保存。待定不表示同意。')
+}
 function renderSegments(items,restored=false){
  segments=restored?items:items.map(i=>({text:i.text,model:i.kind??null,user:null}))
  el('segments').replaceChildren()
@@ -156,13 +192,21 @@ function renderSegments(items,restored=false){
   pick.value=item.user??''
   pick.onchange=()=>{
    revision++
+   if(item.pending&&pick.value!=='U08'){
+    pick.value=item.user
+    el('pendingItem').value=String(segments.indexOf(item))
+    loadPending()
+    return show('该项仍有待决记录。请先下载留存并清空该项的两条备注，再调整分类。',true)
+   }
    item.user=pick.value||null
+   renderPending()
    protectChoices()
    show('已更新本页选择。恢复全部为「尚未复核」后可重新分类。')
   }
   label.append(pick)
   el('segments').append(label)
  }
+ renderPending()
  protectChoices()
 }
 el('wish').addEventListener('input',()=>{
@@ -170,7 +214,8 @@ el('wish').addEventListener('input',()=>{
  renderSegments([])
 })
 function draftJSON(original,segments){
- return JSON.stringify({format:'WishPCB-draft-1',status:'draft',original,segments,kinds,
+ const format=segments.some(i=>i.pending)?'WishPCB-draft-2':'WishPCB-draft-1'
+ return JSON.stringify({format,status:'draft',original,segments,kinds,
                         write_authorized:false,stage_approved:false},null,2)
 }
 function parseDraft(raw){
@@ -178,9 +223,13 @@ function parseDraft(raw){
  if(typeof original!=='string'||!original.trim()||original.length>300||original.includes('\r')
     ||!Array.isArray(parts)||parts.length>300)throw Error()
  const valid=k=>k===null||(typeof k==='string'&&Object.prototype.hasOwnProperty.call(kinds,k))
- const items=parts.map(({text,model,user})=>{
+ const items=parts.map(({text,model,user,pending})=>{
   if(typeof text!=='string'||!text.length||!valid(model)||!valid(user))throw Error()
-  return {text,model,user}
+  if(pending===undefined)return {text,model,user}
+  const {impact,revisit}=pending
+  if(user!=='U08'||(!impact&&!revisit)||![impact,revisit].every(s=>
+     typeof s==='string'&&s.length<=160&&!/[\r\n]/.test(s)))throw Error()
+  return {text,model,user,pending:{impact,revisit}}
  })
  if(items.length&&items.map(i=>i.text).join('')!==original)throw Error()
  // 仅接受本版本导出的结构与排版，拒绝重复键、附加动作、分类变更和权限位变更。
@@ -218,6 +267,7 @@ el('download').onclick=()=>{
  if(!original.trim())return show('请先写下需求原话。',true)
  if(segments.length&&segments.map(i=>i.text).join('')!==original)return show('原话已变化，请重新整理。',true)
  const draft=draftJSON(original,segments)
+ if(new Blob([draft]).size>65536)return show('草稿超过 64 KiB，请精简待决备注后再下载。',true)
  const link=document.createElement('a')
  link.href=URL.createObjectURL(new Blob([draft],{type:'application/json'}))
  link.download='WishPCB-draft.json'
