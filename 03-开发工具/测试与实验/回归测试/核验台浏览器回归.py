@@ -1,0 +1,136 @@
+"""可选验收。使用本机 Edge 和 Playwright，不读 EDA、用户模型配置或实验日志。"""
+import json
+from pathlib import Path
+import sys
+import threading
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "自动化脚本"))
+import workbench as web
+
+
+class BrowserReview(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            raise RuntimeError("未执行浏览器验收，需要测试专用 Playwright 与 Edge") from None
+        driver = sync_playwright().start()
+        cls.addClassCleanup(driver.stop)
+        cls.browser = driver.chromium.launch(channel="msedge", headless=True)
+        cls.addClassCleanup(cls.browser.close)
+
+    def setUp(self):
+        self.requests = []
+        self.errors = []
+        offline = patch.object(web, "CONNECTION", (None, "强制离线"))
+        offline.start()
+        self.addCleanup(offline.stop)
+        for name in ("resolve", "build_opener", "replay"):
+            guard = patch.object(web, name, side_effect=AssertionError("越界调用"))
+            mock = guard.start()
+            self.addCleanup(guard.stop)
+            self.addCleanup(mock.assert_not_called)
+        app = web.server()
+        self.url = "http://" + app.host + "/"
+        threading.Thread(target=app.serve_forever, daemon=True).start()
+        self.addCleanup(app.server_close)
+        self.addCleanup(app.shutdown)
+        self.context = self.browser.new_context(service_workers="block")
+        self.addCleanup(self.context.close)
+        self.context.route("**/*", self.restrict)
+        self.page = self.open_page()
+
+    def restrict(self, route):
+        request = route.request
+        self.requests.append(request.method)
+        if (request.method, request.url) in (("GET", self.url), ("POST", self.url+"review")):
+            route.continue_()
+        else:
+            self.errors.append("非预期页面请求")
+            route.abort()
+
+    def open_page(self):
+        page = self.context.new_page()
+        page.on("pageerror", lambda _: self.errors.append("脚本执行错误"))
+        page.set_default_timeout(12000)
+        page.goto(self.url)
+        page.locator("#out").filter(has_text="就绪").wait_for()
+        return page
+
+    def tearDown(self):
+        self.assertEqual(self.errors, [])
+
+    def test_workflow(self):
+        page = self.page
+        for width in (1280, 375):
+            page.set_viewport_size({"width":width, "height":820})
+            for tab in page.locator("nav button").all():
+                tab.click()
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        page.get_by_text("规则与工具", exact=True).click()
+        self.assertEqual(page.locator("#event option").count(), 12)
+        page.locator("#event").select_option("H06")
+        page.locator("#limits").filter(has_text="不直接重放").wait_for()
+        page.get_by_text("实测回放", exact=True).click()
+        page.locator("#example").click()
+        page.locator("#out").filter(has_text="格式阻断").wait_for()
+        self.assertIn("PRIMITIVE.display × 3", page.locator("#out").inner_text())
+
+    def test_rule_change(self):
+        other = self.open_page()
+        self.page.get_by_text("规则与工具", exact=True).click()
+        self.page.locator("#prefix").fill("PWR_")
+        self.page.locator("#apply").click()
+        self.page.locator("#out").filter(has_text="已生效").wait_for()
+        other.locator("#name").fill("PWR_OK")
+        for expected in ("命名规则已变化", "模拟通过", "已阻断"):
+            if expected == "已阻断":
+                other.locator("#fault").check()
+            other.locator("#run").click()
+            other.locator("#out").filter(has_text=expected).wait_for()
+            self.assertEqual(other.locator("#name").input_value(), "PWR_OK")
+
+    def download(self):
+        with self.page.expect_download() as event:
+            self.page.locator("#download").click()
+        return event.value.path().read_bytes()
+
+    def test_local_draft(self):
+        page = self.page
+        page.set_viewport_size({"width":375, "height":820})
+        page.get_by_text("需求草稿", exact=True).click()
+        self.assertTrue(page.locator("#intake").is_hidden())
+        self.requests.clear()
+        wish = page.locator("#wish")
+        text = "供电待定\n板宽 <script> & 5V\n"
+        wish.fill(text)
+        page.locator("#manual").click()
+        page.locator("#segments select").first.select_option("U08")
+        page.locator("#impact").fill("影响接口")
+        page.locator("#revisit").fill("电池规格确认后")
+        raw = self.download()
+        data = json.loads(raw)
+        self.assertEqual(data["original"], text)
+        self.assertFalse(data["write_authorized"] or data["stage_approved"])
+        self.assertEqual(data["segments"][0]["pending"]["impact"], "影响接口")
+        wish.fill("换一个方案")
+        self.assertEqual(page.locator("#segments select").count(), 0)
+        page.locator("#swapDraft").click()
+        self.assertEqual(self.download(), raw)
+        wish.fill("")
+        file = page.locator("#draftFile")
+        for payload, message in ((raw.replace(b"false", b"true"), "草稿未载入"),
+                                 (raw, "已载入未签名草稿")):
+            file.set_input_files(dict(name="test.json", mimeType="application/json", buffer=payload))
+            page.locator("#out").filter(has_text=message).wait_for()
+            self.assertEqual(wish.input_value(), text if payload == raw else "")
+        self.assertEqual(page.locator("#segments script").count(), 0)
+        self.assertEqual(self.download(), raw)
+        self.assertEqual(self.requests, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
