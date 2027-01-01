@@ -56,6 +56,28 @@ class Case(unittest.TestCase):
                     with patch.dict(target,{key:value}), self.assertRaises(ValueError):
                         loop.protected_sessions([row],[name])
 
+    def test_eco_baseline(self):
+        net = dict(version="2.0.0", projectId="p", components={})
+        board = dict(components=[], netlist=net)
+        loop.require_empty_pcb(board, "p")
+        for invalid in (None, {}, False, "", [1]):
+            with self.subTest(physical=invalid), self.assertRaises(ValueError):
+                loop.require_empty_pcb(dict(board, components=invalid), "p")
+        for invalid in (None, [], False, "", {"R1": {}}):
+            with self.subTest(logical=invalid), self.assertRaises(ValueError):
+                loop.require_empty_pcb(dict(board, netlist=dict(net, components=invalid)), "p")
+        for invalid in (None, {}, dict(net, projectId="other"), dict(net, version="1")):
+            with self.subTest(netlist=invalid), self.assertRaises(ValueError):
+                loop.require_empty_pcb(dict(board, netlist=invalid), "p")
+
+    def test_erc_receipt(self):
+        clean = dict(status="checked", strict_pass=True, violations=[])
+        loop.require_clean_erc(clean)
+        for bad in (None, {}, dict(clean, status="pending"), dict(clean, strict_pass=1),
+                    dict(clean, violations=None), dict(clean, violations=["error"])):
+            with self.subTest(receipt=bad), self.assertRaises(ValueError):
+                loop.require_clean_erc(bad)
+
     def test_partial_eco(self):
         sch,pcb = fixture()
         pcb["netlist"]["components"].clear()
