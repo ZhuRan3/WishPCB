@@ -49,7 +49,7 @@ small.warn,#pendingCount.warn{color:#943b00;font-weight:600}output.warn{backgrou
 <label>需求原话 · 最多 300 字<textarea id="wish" rows="4" aria-describedby="wishCount" autocomplete="off" placeholder="例如，做一块桌面指示灯板，必须用 5V 供电，尽量双层。"></textarea></label>
 <small id="wishCount" aria-live="polite">0 / 300 字</small>
 <div id="draftBackup" hidden>
-<p>本页暂存了另一版。切换会同时交换原话、分类和备注。下载只保存当前版，刷新或成功打开文件后暂存会清除。</p>
+<p>本页暂存了另一版。切换会同时交换原话、分类和备注。打开文件会保留暂存版。下载只保存当前版，刷新会清除暂存。</p>
 <div class="row"><button id="swapDraft">切换到暂存版</button><button id="forgetDraft">丢弃暂存版</button></div>
 </div>
 <p id="recipient"></p><div class="row"><button id="manual" disabled>按行整理 · 离线</button><button class="run" id="intake" hidden>发送原话并分类</button></div>
@@ -303,11 +303,10 @@ el('draftFile').onchange=async e=>{
   const raw=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())
   const draft=parseDraft(raw)
   if(stamp!==revision||el('wish').value)return
-  keepDraft(null)
   el('wish').value=draft.original
   el('fromFile').hidden=false
   renderSegments(draft.items,true)
-  show('已载入未签名草稿。请重新核对来源与分类，未发送或授权。')
+  show('已载入未签名草稿。'+(backup?'上一版仍在本页暂存，未合并。':'')+'请重新核对来源与分类，未发送或授权。')
  }catch{
   if(stamp===revision)show('草稿未载入。请选择本版本直接下载的 JSON 原件，文件不超过 64 KiB。',true)
  }

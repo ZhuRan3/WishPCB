@@ -155,6 +155,42 @@ class BrowserReview(unittest.TestCase):
         self.assertEqual(self.download(), raw)
         self.assertEqual(self.requests, [])
 
+    def test_pending_across_import(self):
+        page = self.page
+        page.get_by_text("需求草稿", exact=True).click()
+        self.requests.clear()
+        wish = page.locator("#wish")
+        wish.fill("电池待确认")
+        page.locator("#manual").click()
+        page.locator("#segments select").first.select_option("U08")
+        page.locator("#impact").fill("电池座")
+        imported = self.download()
+
+        wish.fill("尺寸待确认\n供电待确认")
+        page.locator("#manual").click()
+        for pick in page.locator("#segments select").all():
+            pick.select_option("U08")
+        page.locator("#pendingItem").select_option("1")
+        page.locator("#impact").fill("接口耐压")
+        page.locator("#revisit").fill("确认电压后")
+        local = self.download()
+        wish.fill("")
+        page.locator("#draftFile").set_input_files(
+            dict(name="battery.json", mimeType="application/json", buffer=imported))
+        page.locator("#out").filter(has_text="已载入未签名草稿").wait_for()
+        self.assertTrue(page.locator("#swapDraft").is_visible())
+        for expected, index, impact, from_file in (
+            (local, "1", "接口耐压", False), (imported, "0", "电池座", True)):
+            page.locator("#swapDraft").click()
+            self.assertEqual(page.locator("#fromFile").is_visible(), from_file)
+            self.assertEqual(page.locator("#pendingItem").input_value(), index)
+            self.assertEqual(page.locator("#impact").input_value(), impact)
+            self.assertEqual(self.download(), expected)
+        page.locator("#forgetDraft").click()
+        self.assertFalse(page.locator("#swapDraft").is_visible())
+        self.assertEqual(self.download(), imported)
+        self.assertEqual(self.requests, [])
+
     def test_local_draft(self):
         page = self.page
         page.set_viewport_size({"width":375, "height":820})
