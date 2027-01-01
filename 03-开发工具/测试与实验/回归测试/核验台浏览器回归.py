@@ -121,6 +121,40 @@ class BrowserReview(unittest.TestCase):
             self.page.locator("#download").click()
         return event.value.path().read_bytes()
 
+    def test_draft_limits(self):
+        page = self.page
+        page.get_by_text("需求草稿", exact=True).click()
+        self.requests.clear()
+        wish = page.locator("#wish")
+        original = "灯"*299+"💡"
+        long_text = original+"禁止接入 12V"
+        wish.focus()
+        page.keyboard.insert_text(long_text)
+        self.assertEqual(wish.input_value(), long_text)
+        for key in ("manual", "intake", "download"):
+            self.assertTrue(page.locator("#"+key).is_disabled())
+        self.assertIn("超出", page.locator("#wishCount").inner_text())
+        wish.fill(original)
+        page.locator("#manual").click()
+        page.locator("#segments select").first.select_option("U08")
+        impact = page.locator("#impact")
+        note = "板"*159+"💡"
+        impact.focus()
+        page.keyboard.insert_text(note+"电池")
+        self.assertEqual(impact.input_value(), note+"电池")
+        self.assertTrue(page.locator("#download").is_disabled())
+        self.assertIn("超出", page.locator("#pendingCount").inner_text())
+        impact.fill(note)
+        raw = self.download()
+        wish.fill("")
+        page.locator("#draftFile").set_input_files(
+            dict(name="test.json", mimeType="application/json", buffer=raw))
+        page.locator("#out").filter(has_text="已载入未签名草稿").wait_for()
+        self.assertEqual(wish.input_value(), original)
+        self.assertEqual(impact.input_value(), note)
+        self.assertEqual(self.download(), raw)
+        self.assertEqual(self.requests, [])
+
     def test_local_draft(self):
         page = self.page
         page.set_viewport_size({"width":375, "height":820})

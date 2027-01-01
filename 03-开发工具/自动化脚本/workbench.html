@@ -12,7 +12,7 @@ article{padding:23px;background:white;border-radius:14px;border:1px solid #dce6e
 svg{display:block;width:100%;margin:auto}svg text{font:600 16px monospace;fill:currentColor;text-anchor:middle}
 .run{background:#057660;color:white;border:none}button:disabled{opacity:.58;cursor:wait}input:not([type=checkbox]){width:100%;margin:9px 0 14px}details{margin-top:16px}summary{cursor:pointer}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.8 system-ui}output{display:block;margin-top:18px;padding:14px 18px;border-left:4px solid #08705b;background:#e1f1eb;white-space:pre-wrap;overflow-wrap:anywhere}
-output.warn{background:#fff0de;border-color:#b35b04}footer{padding:18px 0}label{font-weight:500}p{margin:8px 0 15px}select{width:100%}
+small.warn,#pendingCount.warn{color:#943b00;font-weight:600}output.warn{background:#fff0de;border-color:#b35b04}footer{padding:18px 0}label{font-weight:500}p{margin:8px 0 15px}select{width:100%}
 @media(max-width:580px){article{padding:15px}nav{gap:15px}h1{font-size:22px}.board{padding:8px}}
 </style>
 <header><div><strong>◉　WishPCB</strong><small>本地核验台　/　只读工程</small></div></header>
@@ -46,7 +46,8 @@ output.warn{background:#fff0de;border-color:#b35b04}footer{padding:18px 0}label{
 <input type="file" id="draftFile" accept=".json,application/json" hidden>
 <p><small>仅在原话为空时载入。文件只在浏览器内读取，请先保留当前草稿。导入内容未签名，不能作为授权。</small></p>
 <p id="fromFile" hidden>来自本地文件 · 原话、模型建议和人工选择均待重新核对。</p>
-<label>需求原话 · 最多 300 字<textarea id="wish" rows="4" maxlength="300" autocomplete="off" placeholder="例如，做一块桌面指示灯板，必须用 5V 供电，尽量双层。"></textarea></label>
+<label>需求原话 · 最多 300 字<textarea id="wish" rows="4" aria-describedby="wishCount" autocomplete="off" placeholder="例如，做一块桌面指示灯板，必须用 5V 供电，尽量双层。"></textarea></label>
+<small id="wishCount" aria-live="polite">0 / 300 字</small>
 <div id="draftBackup" hidden>
 <p>本页暂存了另一版。切换会同时交换原话、分类和备注。下载只保存当前版，刷新或成功打开文件后暂存会清除。</p>
 <div class="row"><button id="swapDraft">切换到暂存版</button><button id="forgetDraft">丢弃暂存版</button></div>
@@ -55,13 +56,13 @@ output.warn{background:#fff0de;border-color:#b35b04}footer{padding:18px 0}label{
 <small>改动已分段的原话时，原版本会替换本页暂存。请先下载重要记录。人工选择仅保留在此页，不会发给模型。</small></article>
 <article id="review" hidden><h2>逐项复核</h2><p>只需处理有疑问的内容。留空表示尚未复核。</p>
 <div id="segments"></div>
-<div id="pending" hidden><h2>待决事项</h2><p id="pendingCount"></p>
+<div id="pending" hidden><h2>待决事项</h2><p id="pendingCount" aria-live="polite"></p>
 <label>逐条补充<select id="pendingItem"></select></label>
-<label>影响哪些决定<input id="impact" maxlength="160" autocomplete="off" placeholder="例如，影响接口选择"></label>
-<label>何时重新讨论<input id="revisit" maxlength="160" autocomplete="off" placeholder="例如，电池规格确认后"></label>
+<label>影响哪些决定<input id="impact" aria-describedby="pendingCount" autocomplete="off" placeholder="例如，影响接口选择"></label>
+<label>何时重新讨论<input id="revisit" aria-describedby="pendingCount" autocomplete="off" placeholder="例如，电池规格确认后"></label>
 <small>两项都可暂留空。记录只保存在本地草稿，补齐后仍为待定。</small></div></article>
 <article><p>下载包含原话和当前分类的明文 JSON。请先移除密钥和隐私。不会自动建档或授权。</p>
-<button id="download">下载本地草稿</button></article></section>
+<button id="download" disabled>下载本地草稿</button></article></section>
 <output id="out" aria-live="polite">正在读取本地规则…</output><footer><small>无工程写入权 · 无阶段放行权 · 演练结果不代表实板验证</small></footer></main>
 <script nonce="@NONCE@">
 const el=id=>document.getElementById(id), out=el('out')
@@ -149,16 +150,37 @@ el('history').onclick=()=>send({action:'history',sample:el('sample').value},r=>{
  show(lines.join('\n'),true)
 })
 let kinds={},segments=[],classifying=false
+// 按 Unicode 码点计数，与 Python 的 len(prompt) 一致。保留用户输入，超限时停止处理。
+function chars(text){
+ let count=0
+ for(const ch of text)count++
+ return count
+}
 function protectChoices(){
+ const size=chars(el('wish').value),over=size>300
+ el('wishCount').textContent=over?'超出 '+(size-300)+' 字。已保留全文，请精简后再整理、发送或下载。':size+' / 300 字'
+ el('wishCount').classList.toggle('warn',over)
+ el('wish').setAttribute('aria-invalid',String(over))
  const changed=segments.some(i=>i.user!==null)
  el('restore').disabled=!!el('wish').value||!Object.keys(kinds).length||classifying
- el('manual').disabled=changed||!Object.keys(kinds).length
- el('intake').disabled=changed||classifying
+ el('manual').disabled=over||changed||!Object.keys(kinds).length
+ el('intake').disabled=over||changed||classifying
 }
 function pendingCount(){
  const rows=segments.filter(i=>i.user==='U08')
  const missing=rows.filter(i=>!i.pending?.impact.trim()||!i.pending?.revisit.trim()).length
- el('pendingCount').textContent=rows.length+' 项待定，'+missing+' 项待补影响或重访条件。'
+ const excess=[]
+ segments.forEach((item,index)=>{
+  if(!item.pending)return
+  for(const [key,title] of [['impact','影响'],['revisit','重访条件']]){
+   const extra=chars(item.pending[key])-160
+   if(extra>0)excess.push('第 '+(index+1)+' 条的'+title+'超出 '+extra+' 字')
+  }
+ })
+ el('pendingCount').textContent=rows.length+' 项待定，'+missing+' 项待补影响或重访条件。'+
+  (excess.length?excess.join('，')+'。备注已保留，请精简到每栏 160 字以内再下载。':'')
+ el('pendingCount').classList.toggle('warn',excess.length>0)
+ el('download').disabled=chars(el('wish').value)>300||excess.length>0||!Object.keys(kinds).length
 }
 function loadPending(){
  const item=segments[el('pendingItem').value]
@@ -254,7 +276,7 @@ function draftJSON(original,segments){
 }
 function parseDraft(raw){
  const {original,segments:parts}=JSON.parse(raw)
- if(typeof original!=='string'||!original.trim()||original.length>300||original.includes('\r')
+ if(typeof original!=='string'||!original.trim()||chars(original)>300||original.includes('\r')
     ||!Array.isArray(parts)||parts.length>300)throw Error()
  const valid=k=>k===null||(typeof k==='string'&&Object.prototype.hasOwnProperty.call(kinds,k))
  const items=parts.map(({text,model,user,pending})=>{
@@ -262,7 +284,7 @@ function parseDraft(raw){
   if(pending===undefined)return {text,model,user}
   const {impact,revisit}=pending
   if(user!=='U08'||(!impact&&!revisit)||![impact,revisit].every(s=>
-     typeof s==='string'&&s.length<=160&&!/[\r\n]/.test(s)))throw Error()
+     typeof s==='string'&&chars(s)<=160&&!/[\r\n]/.test(s)))throw Error()
   return {text,model,user,pending:{impact,revisit}}
  })
  if(items.length&&items.map(i=>i.text).join('')!==original)throw Error()
@@ -344,6 +366,7 @@ send({action:'info'},r=>{
  el('provider').textContent=r.provider?r.source+' · 接收方 '+r.provider+' · 模型 '+r.model+'。点击发送前请确认接收方。':r.source+'。可以手动填写网络名。Windows 用户可双击 WishPCB-Setup.cmd，按提示配置后重新启动核验台。'
  el('ask').hidden=!r.provider
  kinds=r.kinds
+ pendingCount()
  protectChoices()
  el('intake').hidden=!r.provider
  el('recipient').textContent=r.provider?'接收方 '+r.provider+' · '+r.model+'。点击后发送上方原话和固定分类指令，请勿输入机密。':'可在此离线起草。启用分类需先配置模型并重启核验台。'
