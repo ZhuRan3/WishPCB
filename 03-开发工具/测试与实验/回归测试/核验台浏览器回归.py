@@ -85,11 +85,11 @@ class BrowserReview(unittest.TestCase):
         page.locator("#sample").fill("eda-route-sim")
         route = dict(source="route-log", status="blocked", physical=4, segments=10,
                      remaining=0, electrical=True, errors=4, warnings=0, info=1,
-                     preference_and_display=True, before_save_checked=False)
+                     preference_and_display=True, before_save_checked=False, same_implementation=False)
         incident = dict(source="local-log", status="blocked", reason="同步未确认", samples=2,
                         stable=True, physical=4, pads=8, pcb_netlist=0, document_ready=True,
                         net_names=4, ratlines_page=0, in_flight="unknown")
-        with patch.object(web, "replay", side_effect=[route, dict(route, before_save_checked=True),
+        with patch.object(web, "replay", side_effect=[route, dict(route, before_save_checked=True, same_implementation=True),
                                                     incident]) as simulated:
             for expected in ("缺少保存前网表复核记录", "保存前网表已复核", "零飞线不能证明导通"):
                 page.locator("#history").click()
@@ -100,6 +100,7 @@ class BrowserReview(unittest.TestCase):
                 else:
                     self.assertIn("历史核验未通过", message)
                     self.assertIn("格式错误 4 项", message)
+                    self.assertEqual("已按当前工具复算端点" in message, expected.startswith("缺少"))
             self.assertEqual(simulated.call_count, 3)
 
     def test_rule_change(self):

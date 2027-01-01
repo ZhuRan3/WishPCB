@@ -224,7 +224,7 @@ def incident(sample):
 
 def route_report(rows):
     from route_loop import (SPEC, geometry, PATHS, endpoints as check_pads, clean,
-                            compare as compare_loop)
+                            compare as compare_loop, check_receipt)
     entries=[r for r in rows if "result" in r and "step" in r]
     expected=["before-sch","before-pcb","initial-geometry","trial","trial-check","rest","save",
               "after","drc","reopen-sch","reopen-pcb","reopened","again-drc"]
@@ -255,10 +255,7 @@ def route_report(rows):
     receipt=compare_loop(original["project"],digest(saved),results["reopen-sch"]["netlist"],
                          results["reopen-pcb"],SPEC)
     proof,=[r for r in rows if "receipt" in r]
-    prior=proof["receipt"]
-    ensure(prior["status"]=="matched" and prior["write_authorized"] is False and prior["stage_approved"] is False
-           and prior["detail"]==receipt["detail"] and prior["request"]["input_digest"]==receipt["request"]["input_digest"],
-           "端点证据不一致")
+    same_implementation=check_receipt(proof["receipt"],receipt)
     start=results["initial-geometry"]
     ensure(start["remaining"]==4 and start["more"] is False and not start["lines"] and not start["outlines"],"起点")
     for step in ("trial","trial-check"):
@@ -273,7 +270,8 @@ def route_report(rows):
            and not any(r.get("event")=="pcb_format" for r in rows[:-1]),"缺少唯一同版格式结果")
     errors,known=format_details(check["report"])
     valid=errors==0
-    return dict(source="route-log",before_save_checked=version==2,status="matched" if passed and valid else "blocked",
+    return dict(source="route-log",before_save_checked=version==2,same_implementation=same_implementation,
+                status="matched" if passed and valid else "blocked",
                 pcb_format=valid,errors=errors,electrical=passed,preference_and_display=known,
                 warnings=check["report"]["summary"]["warning"],info=check["report"]["summary"]["info"],
                 segments=len(results["reopened"]["lines"]),remaining=results["reopened"]["remaining"],

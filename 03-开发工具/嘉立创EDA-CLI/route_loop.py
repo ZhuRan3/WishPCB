@@ -77,6 +77,16 @@ def clean(data,drc):
             and drc["groups"]==[])
 
 
+def check_receipt(prior,current):
+    """仅复算历史端点，旧实现的请求永远不送入执行入口。"""
+    require(isinstance(prior,dict) and isinstance(prior.get("request"),dict),"缺少端点回执")
+    old=prior["request"].get("implementation")
+    require(isinstance(old,str) and re.fullmatch("[0-9a-f]{64}",old),"历史实现摘要异常")
+    expected=dict(current,request=dict(current["request"],implementation=old))
+    require(digest(prior)==digest(expected),"端点回执与当前复算不一致")
+    return old==current["request"]["implementation"]
+
+
 def source(sample):
     require(re.fullmatch("eda-loop-[a-z0-9_-]+",sample) and ROOT.resolve(strict=True)==ROOT,"路径")
     folder=ROOT/sample
@@ -98,7 +108,8 @@ def source(sample):
             and rows[-1]["erc_clean"] is True and rows[-1]["receipt"]["status"]=="matched","非通过样例")
     sch=lookup("reopen-sch","result")["netlist"]
     board=lookup("reopen-pcb","result")
-    compare(state["project"],digest(saved),sch,board,SPEC)
+    current=compare(state["project"],digest(saved),sch,board,SPEC)
+    check_receipt(rows[-1]["receipt"],current)
     endpoints(board)
     return fixture,raw,state,sch,board
 
