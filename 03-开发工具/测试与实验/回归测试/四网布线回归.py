@@ -8,6 +8,58 @@ import route_loop as route
 
 
 class Case(unittest.TestCase):
+    def test_source_gate(self):
+        from unittest.mock import patch
+        path=Path("fixture.eprj3")
+        with patch.object(route,"source",return_value=(path,{},None,None,None)), \
+             patch.object(route,"SessionReader") as reader, patch.object(route,"validate_pcb") as check, \
+             patch.object(route.tempfile,"mkdtemp") as create:
+            reader.return_value.verify_build.return_value=route.BUILD
+            for ok,only,expected in [(False,False,2),(False,True,2),(True,True,0)]:
+                check.return_value=dict(ok=ok,summary={},fields=[])
+                self.assertEqual(route.run("fixture",check_only=only),expected)
+            reader.return_value.sessions.assert_not_called()
+            create.assert_not_called()
+
+    def test_strict_validation(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp).resolve()/"sample.eprj3"
+            path.write_bytes(b"index")
+            pcb=path.parent/"pcb/PCB1.epcb2"
+            pcb.parent.mkdir()
+            pcb.write_bytes(b"abc")
+            snapshot=route.hashes(route.files(path.parent))
+            result=dict(ok=True,input=dict(path=str(pcb),bytes=3),
+                        summary=dict(error=0,warning=0,info=0),problems=[])
+            def query(*args):
+                self.assertEqual(args,("format","validate","--file",str(pcb)))
+                return result
+            def validate():
+                return route.validate_pcb(query,path,snapshot)
+            self.assertTrue(validate()["ok"])
+            result["problems"].append(dict(severity="error",type="PRIMITIVE",field="display"))
+            with self.assertRaises(ValueError):
+                validate()
+            result["summary"]["error"]=1
+            with self.assertRaises(ValueError):
+                validate()
+            result["ok"]=False
+            self.assertFalse(validate()["ok"])
+            result["problems"]=[dict(severity="error",code="COMPANION_MISSING")]
+            self.assertEqual(validate()["fields"],[("COMPANION_MISSING",None)])
+            result["input"]["path"]=str(path)
+            with self.assertRaises(ValueError):
+                validate()
+            result["input"]["path"]=str(pcb)
+            def drift(*args):
+                pcb.write_bytes(b"xyz")
+                return result
+            with self.assertRaises(ValueError):
+                route.validate_pcb(drift,path,snapshot)
+            with self.assertRaises(ValueError):
+                validate()
+
     def test_geometry(self):
         lines=[]
         for name,points in route.PATHS.items():
