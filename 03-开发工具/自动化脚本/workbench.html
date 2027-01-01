@@ -47,8 +47,12 @@ output.warn{background:#fff0de;border-color:#b35b04}footer{padding:18px 0}label{
 <p><small>仅在原话为空时载入。文件只在浏览器内读取，请先保留当前草稿。导入内容未签名，不能作为授权。</small></p>
 <p id="fromFile" hidden>来自本地文件 · 原话、模型建议和人工选择均待重新核对。</p>
 <label>需求原话 · 最多 300 字<textarea id="wish" rows="4" maxlength="300" autocomplete="off" placeholder="例如，做一块桌面指示灯板，必须用 5V 供电，尽量双层。"></textarea></label>
+<div id="draftBackup" hidden>
+<p>本页暂存了另一版。切换会同时交换原话、分类和备注。下载只保存当前版，刷新或成功打开文件后暂存会清除。</p>
+<div class="row"><button id="swapDraft">切换到暂存版</button><button id="forgetDraft">丢弃暂存版</button></div>
+</div>
 <p id="recipient"></p><div class="row"><button id="manual" disabled>按行整理 · 离线</button><button class="run" id="intake" hidden>发送原话并分类</button></div>
-<small>改动原话会清空下方分类和待决记录，请先下载留存。人工选择仅保留在此页，不会发给模型。</small></article>
+<small>改动已分段的原话时，原版本会替换本页暂存。请先下载重要记录。人工选择仅保留在此页，不会发给模型。</small></article>
 <article id="review" hidden><h2>逐项复核</h2><p>只需处理有疑问的内容。留空表示尚未复核。</p>
 <div id="segments"></div>
 <div id="pending" hidden><h2>待决事项</h2><p id="pendingCount"></p>
@@ -209,7 +213,35 @@ function renderSegments(items,restored=false){
  renderPending()
  protectChoices()
 }
+let backup=null
+function keepDraft(snapshot){
+ backup=snapshot
+ el('draftBackup').hidden=!backup
+}
+function currentDraft(){
+ return {original:segments.length?segments.map(i=>i.text).join(''):el('wish').value,
+         items:segments,fromFile:!el('fromFile').hidden,selected:el('pendingItem').value}
+}
+el('swapDraft').onclick=()=>{
+ if(!backup)return
+ revision++
+ const target=backup
+ keepDraft(currentDraft())
+ el('wish').value=target.original
+ el('fromFile').hidden=!target.fromFile
+ renderSegments(target.items,true)
+ if(target.selected!==''){
+  el('pendingItem').value=target.selected
+  loadPending()
+ }
+ show('已切换版本。请重新核对当前原话、分类和备注，未发送或授权。')
+}
+el('forgetDraft').onclick=()=>{
+ keepDraft(null)
+ show('已丢弃暂存版，当前内容保留。')
+}
 el('wish').addEventListener('input',()=>{
+ if(segments.length)keepDraft(currentDraft())
  if(!el('wish').value)el('fromFile').hidden=true
  renderSegments([])
 })
@@ -247,6 +279,7 @@ el('draftFile').onchange=async e=>{
   const raw=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())
   const draft=parseDraft(raw)
   if(stamp!==revision||el('wish').value)return
+  keepDraft(null)
   el('wish').value=draft.original
   el('fromFile').hidden=false
   renderSegments(draft.items,true)
