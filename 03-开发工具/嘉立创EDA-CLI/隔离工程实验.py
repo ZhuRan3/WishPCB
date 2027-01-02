@@ -146,14 +146,19 @@ def close_fixture(lab, fixture, session, baseline):
 
 PROJECT_INFO = """
 const p = await eda.dmt_Project.getCurrentProjectInfo();
+if (p == null) return {ready:false, pending:"project"};
+if (!p.uuid || p.friendlyName !== __CLI__.args.name) return {ready:false};
 const s = await eda.dmt_Schematic.getAllSchematicsInfo();
 const b = await eda.dmt_Pcb.getAllPcbsInfo();
-if (!p || p.friendlyName !== __CLI__.args.name || s.length !== 1 || b.length !== 1 ||
-    s[0].page.length !== 1 || s[0].parentProjectUuid !== p.uuid ||
-    b[0].parentProjectUuid !== p.uuid || s[0].page[0].parentSchematicUuid !== s[0].uuid) {
-    return {ready: false};
+if (!Array.isArray(s) || !Array.isArray(b) || s.length > 1 || b.length > 1 ||
+    (b.length && b[0]?.parentProjectUuid !== p.uuid) ||
+    (s.length && (s[0]?.parentProjectUuid !== p.uuid || !s[0].uuid ||
+        !Array.isArray(s[0].page) || s[0].page.length > 1 ||
+        (s[0].page.length && s[0].page[0]?.parentSchematicUuid !== s[0].uuid)))) {
+    return {ready:false};
 }
-return {ready: true, project: p.uuid, sch: s[0].page[0].uuid, pcb: b[0].uuid};
+if (!s.length || !b.length || !s[0].page.length) return {ready:false, pending:"documents"};
+return {ready:true, project:p.uuid, sch:s[0].page[0].uuid, pcb:b[0].uuid};
 """
 
 FOCUS_DOCUMENT = """
@@ -234,14 +239,26 @@ return {saved, objects: {pads, track: {id: l.getState_PrimitiveId(), x, y: 100, 
 
 
 def read_project(lab, fixture, session, baseline, stage):
-    for attempt in range(5):
+    # 仅文档树尚为空时轮询。请求异常、身份冲突、未知结构均立即停止。
+    delays = (1, 1, 1, 1, 2, 4, 8)
+    waited = []
+    for attempt in range(len(delays) + 1):
         verify_session(lab, fixture, session, baseline)
         result = lab.invoke(session, f"{stage}-project-{attempt}", PROJECT_INFO, {"name": fixture.stem})
-        if result["ready"]:
-            lab.record(step=stage, project=result)
+        if isinstance(result, dict) and result.get("ready") is True:
+            ids = [result.get(k) for k in ("project", "sch", "pcb")]
+            if not all(isinstance(k, str) and k.strip() for k in ids) or len(set(ids)) != 3:
+                raise RuntimeError("工程或文档标识缺失或重复")
+            lab.record(step=stage, project=result, waited=waited)
             return result
-        time.sleep(1)
-    raise RuntimeError("未读到预期的工程和初始文档")
+        if not (isinstance(result, dict) and result.get("ready") is False and
+                set(result) == {"ready", "pending"} and result["pending"] in ("project", "documents")):
+            raise RuntimeError("工程身份、文档结构或回读结果不符合预期")
+        waited.append(result["pending"])
+        if attempt < len(delays):
+            time.sleep(delays[attempt])
+    lab.record(event="hold", stage=stage, waited=waited)
+    raise RuntimeError("文档树仍未就绪，保留现场，禁止重放写操作")
 
 
 def run_document(lab, fixture, session, baseline, state, kind, *, write, save=None):

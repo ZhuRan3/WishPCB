@@ -26,6 +26,38 @@ def fixture():
 
 
 class Case(unittest.TestCase):
+    def test_project_readiness(self):
+        import 隔离工程实验 as api
+        from unittest.mock import Mock, patch
+        lab = Mock()
+        path = Path("Lab-1234567890.eprj3").resolve()
+        lab.list_sessions.return_value = [dict(sessionId="lab", status="alive", origin="cli",
+                                               headless=True, path=str(path))]
+        ready = dict(ready=True, project="own", sch="page", pcb="pcb")
+        pending = dict(ready=False, pending="documents")
+        def read(sequence):
+            lab.reset_mock()
+            lab.invoke.side_effect = sequence
+            with patch.object(api.time, "sleep"):
+                return api.read_project(lab, path, "lab", [], "reopen")
+        self.assertEqual(read([pending] * 5 + [ready]), ready)
+        self.assertEqual(lab.list_sessions.call_count, 6)
+        lab.record.assert_called_with(step="reopen", project=ready, waited=["documents"] * 5)
+        self.assertFalse(any(c.kwargs.get("event") == "project_pending" for c in lab.record.call_args_list))
+        self.assertTrue(all(c.args[2] == api.PROJECT_INFO for c in lab.invoke.call_args_list))
+        for bad in (dict(ready=False), dict(ready=False, pending="identity"),
+                    dict(ready=1), dict(ready, pcb="page"), dict(ready, project=""), TimeoutError()):
+            with self.assertRaises(RuntimeError if not isinstance(bad, TimeoutError) else TimeoutError):
+                read([bad, ready])
+            self.assertEqual(lab.invoke.call_count, 1)
+        with self.assertRaises(RuntimeError):
+            read([pending] * 10)
+        self.assertEqual(lab.invoke.call_count, 8)
+        lab.list_sessions.return_value[0]["path"] += ".other"
+        with self.assertRaises(RuntimeError):
+            read([ready])
+        lab.invoke.assert_not_called()
+
     def test_no_implicit_eco(self):
         from unittest.mock import patch
         with patch.object(loop,"begin") as begin:
@@ -92,7 +124,7 @@ class Case(unittest.TestCase):
                 dict(event="preflight",valid=True,summary=dict(error=0),files=initial),
                 dict(event="pcb_format",files=initial,report=fmt)]
         def session(key,phase,items):
-            rows.extend([dict(event="session_opened",session=key),dict(step=phase,project=project)])
+            rows.extend([dict(event="session_opened",session=key),dict(step=phase,project=project,waited=["project","documents"])])
             for step,value in items:
                 rows.extend([dict(step=step),dict(step=step,result=value)])
             if phase=="initial":
