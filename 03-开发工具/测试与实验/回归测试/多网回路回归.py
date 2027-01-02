@@ -26,6 +26,38 @@ def fixture():
 
 
 class Case(unittest.TestCase):
+    def test_project_readiness(self):
+        import 隔离工程实验 as api
+        from unittest.mock import Mock, patch
+        lab = Mock()
+        path = Path("Lab-1234567890.eprj3").resolve()
+        lab.list_sessions.return_value = [dict(sessionId="lab", status="alive", origin="cli",
+                                               headless=True, path=str(path))]
+        ready = dict(ready=True, project="own", sch="page", pcb="pcb")
+        pending = dict(ready=False, pending="documents")
+        def read(sequence):
+            lab.reset_mock()
+            lab.invoke.side_effect = sequence
+            with patch.object(api.time, "sleep"):
+                return api.read_project(lab, path, "lab", [], "reopen")
+        self.assertEqual(read([pending] * 5 + [ready]), ready)
+        self.assertEqual(lab.list_sessions.call_count, 6)
+        lab.record.assert_called_with(step="reopen", project=ready, waited=["documents"] * 5)
+        self.assertFalse(any(c.kwargs.get("event") == "project_pending" for c in lab.record.call_args_list))
+        self.assertTrue(all(c.args[2] == api.PROJECT_INFO for c in lab.invoke.call_args_list))
+        for bad in (dict(ready=False), dict(ready=False, pending="identity"),
+                    dict(ready=1), dict(ready, pcb="page"), dict(ready, project=""), TimeoutError()):
+            with self.assertRaises(RuntimeError if not isinstance(bad, TimeoutError) else TimeoutError):
+                read([bad, ready])
+            self.assertEqual(lab.invoke.call_count, 1)
+        with self.assertRaises(RuntimeError):
+            read([pending] * 10)
+        self.assertEqual(lab.invoke.call_count, 8)
+        lab.list_sessions.return_value[0]["path"] += ".other"
+        with self.assertRaises(RuntimeError):
+            read([ready])
+        lab.invoke.assert_not_called()
+
     def test_no_implicit_eco(self):
         from unittest.mock import patch
         with patch.object(loop,"begin") as begin:
@@ -77,6 +109,42 @@ class Case(unittest.TestCase):
                     dict(clean, violations=None), dict(clean, violations=["error"])):
             with self.subTest(receipt=bad), self.assertRaises(ValueError):
                 loop.require_clean_erc(bad)
+
+    def test_seeded_replay(self):
+        from loop_review import seed_report
+        from tool_request import digest
+        sch,pcb = fixture()
+        initial = {k:"1"*64 for k in ("board.eprj3","pcb/PCB1.epcb2","sch/Schematic1/P1.esch2")}
+        saved = {k:("2"*64 if not k.startswith("sch/") else v) for k,v in initial.items()}
+        fmt = dict(ok=True,fields=[],summary=dict(error=0,warning=0,info=0,byCode={}))
+        layer = [dict(id=71,type="CUSTOM",name="LeadShapeLayer",layerStatus=1,locked=False,color="#cc9999")]
+        project = dict(project="p",ready=True)
+        clean = dict(status="checked",strict_pass=True,violations=[])
+        rows = [dict(build=loop.BUILD,initial=initial),
+                dict(event="preflight",valid=True,summary=dict(error=0),files=initial),
+                dict(event="pcb_format",files=initial,report=fmt)]
+        def session(key,phase,items):
+            rows.extend([dict(event="session_opened",session=key),dict(step=phase,project=project,waited=["project","documents"])])
+            for step,value in items:
+                rows.extend([dict(step=step),dict(step=step,result=value)])
+            if phase=="initial":
+                rows.append(dict(saved_files=saved))
+            rows.append(dict(event="session_closed",session=key,other_sessions_unchanged=True))
+        blank = dict(components=[],netlist=dict(projectId="p",version="2.0.0",components={}))
+        session("a","initial",[("read-sch",dict(netlist=sch)),("erc",clean),("empty",blank),
+                ("inspect-layer",layer),("eco",dict(imported=True)),("after",pcb),("save",True)])
+        session("b","reopen",[("reopen-sch",dict(netlist=sch)),("reopen-erc",clean),
+                ("reopen-pcb",pcb),("reopen-layer",layer)])
+        rows.extend([dict(receipt=loop.compare("p",digest(saved),sch,pcb),erc_clean=True),
+                     dict(event="pcb_format",files=saved,report=fmt)])
+        self.assertEqual(seed_report(rows)["status"],"matched")
+        for key in ("eco","reopen-erc","inspect-layer","reopen-layer","reopen-pcb"):
+            pos = next(i for i,r in enumerate(rows) if r.get("step")==key and "result" in r)
+            for bad in (rows[:pos]+rows[pos+1:],rows[:pos]+[rows[pos]]+rows[pos:]):
+                with self.assertRaises(ValueError):
+                    seed_report(bad)
+        with self.assertRaises(ValueError):
+            seed_report(rows[:-1]+[dict(rows[-1],files=initial)])
 
     def test_partial_eco(self):
         sch,pcb = fixture()

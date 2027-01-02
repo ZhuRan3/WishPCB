@@ -26,6 +26,35 @@ def schema_ok(value):
                 p["severity"]==rules[p["code"]] for p in problems),"原理图格式未通过")
 
 
+def check_custom_layers(data, allowed=()):
+    """固定四件样例只允许已知活动自定义层及其图元引用。"""
+    from tool_request import decode
+    import json
+    active, used = set(), set()
+    in_footprint = False
+    for line in data.splitlines():
+        head, raw = line.split(b"||", 1)
+        h = decode(head.decode())
+        if h["type"] == "DOCHEAD":
+            in_footprint = decode(raw.removesuffix(b"|").decode())["docType"] == "FOOTPRINT"
+            continue
+        if not in_footprint or raw in (b"", b"|"):
+            continue
+        row = decode(raw.removesuffix(b"|").decode())
+        if h["type"] == "LAYER" and row.get("layerType") == "CUSTOM":
+            require(type(row.get("use")) is bool, "自定义层状态缺失")
+            if row["use"]:
+                kind, layer = json.loads(h["id"])
+                require(kind == "LAYER" and type(layer) is int, "图层编号异常")
+                active.add(layer)
+        if "layerId" in row and row["layerId"] is not None:
+            layer = row["layerId"]
+            require(type(layer) is int, "图元层编号异常")
+            if 71 <= layer <= 270:
+                used.add(layer)
+    require(active == used == set(allowed), "封装图层依赖未匹配，禁止 ECO")
+
+
 def require_empty_pcb(board, project):
     require(isinstance(board, dict) and board.get("components") == [], "PCB 实体非空或回读不完整")
     net = board.get("netlist")
@@ -51,15 +80,46 @@ def preflight(lab,path):
     return before
 
 
+def placement_timeout(folder):
+    import re
+    from tool_request import decode
+    if not re.fullmatch("eda-loop-[a-z0-9_-]+",folder):
+        return False
+    log=ROOT/folder/"evidence.jsonl"
+    require(log.resolve(strict=True)==log and log.stat().st_size<8000000,"日志路径或大小")
+    lines=log.read_text("utf8").splitlines()
+    return len(lines)>=4 and decode(lines[-4])=={"step":"place"}
+
+
 def protected_sessions(base,protected):
     from live_readback import select
     from loop_review import incident
     allowed=set()
     for folder in protected:
-        evidence=incident(folder)
-        require(evidence["stable"] is True and evidence["disk_checked"] is True and
-                evidence["write_authorized"] is False,"未确认保护现场")
-        target,=(ROOT/folder).glob("Lab-*/*.eprj3")
+        if folder.startswith("eda-attribute-") or placement_timeout(folder):
+            import re
+            from tool_request import decode
+            from live_readback import files, hashes
+            require(re.fullmatch("eda-(attribute|loop)-[a-z0-9_-]+",folder),"保护目录")
+            log=ROOT/folder/"evidence.jsonl"
+            require(log.resolve(strict=True)==log and log.stat().st_size<8000000,"保护路径或大小变化")
+            rows=[decode(s) for s in log.read_text("utf8").splitlines()]
+            step="place" if folder.startswith("eda-loop-") else "eco"
+            require(rows[-4:]==[dict(step=step),dict(command="invoke",exit_code=3),
+                    dict(command="invoke",error_code="REQUEST_TIMEOUT",execution_state="UNKNOWN_OR_STILL_RUNNING"),
+                    dict(command="invoke",diagnostic=None)],"未决状态不符")
+            target,=(ROOT/folder).glob("Lab-*/*.eprj3")
+            if step=="place":
+                baseline,=[x["baseline"] for x in rows if "baseline" in x]
+                require(source_hashes(target)==baseline and not any(x.get("step")=="eco" for x in rows),
+                        "未决放件磁盘或步骤变化")
+            else:
+                require(hashes(files(target.parent))==rows[0]["initial"],"未决工程磁盘变化")
+        else:
+            evidence=incident(folder)
+            require(evidence["stable"] is True and evidence["disk_checked"] is True and
+                    evidence["write_authorized"] is False,"未确认保护现场")
+            target,=(ROOT/folder).glob("Lab-*/*.eprj3")
         item=select(base,target)
         require(item["headless"] is True and item["origin"]=="cli","保护窗口变化")
         allowed.add(item["sessionId"])
@@ -206,7 +266,9 @@ def run(*, control=False, protected=()):
         parts.append(dict(matches[0],ref=ref,x=x,y=y,rotation=0))
     placement = PLACE.replace("pins.value.length !== 2", "![0,2].includes(pins.value.length)")
     placed = call("sch","place",placement,parts=parts)
-    require(placed["stage"] == "placed", "放置")
+    if placed["stage"] != "placed":
+        err = placed.get("placed",{}).get("error",{}).get("code","")
+        raise ValueError(f"放件阻断 {placed['stage']} {err}，先回读，禁止重复放件")
     coords = pin_positions(placed["results"],parts_spec)
     for name,(a,b) in NETS.items():
         line = LINES[name]
@@ -219,6 +281,7 @@ def run(*, control=False, protected=()):
     first = erc("erc")
     require_clean_erc(first)
     checked=preflight(lab,path)
+    check_custom_layers((path.parent/"sch/Schematic1/P1.esch2").read_bytes())
     empty = call("pcb","initial-pcb",READ_PCB)
     require_empty_pcb(empty, project)
     require(source_hashes(path)==checked,"导入前源变化")
