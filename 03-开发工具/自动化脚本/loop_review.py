@@ -222,6 +222,52 @@ def incident(sample):
     return report
 
 
+def check_preflight(rows, initial):
+    pre, = [r for r in rows if r.get("event")=="preflight"]
+    index, = [k for k in initial if k.endswith(".eprj3")]
+    keys=(index,"sch/Schematic1/P1.esch2","pcb/PCB1.epcb2")
+    ensure(pre["valid"] is True and pre["files"]=={k:initial[k] for k in keys},"图页预检文件不符")
+    summary=pre["summary"]
+    codes=summary["byCode"]
+    ensure(isinstance(codes,dict) and set(codes)<={"REF_UNVERIFIABLE","COMPANION_MISSING"} and
+           all(type(n) is int and n>0 for n in codes.values()) and
+           all(type(summary[k]) is int for k in ("error","warning","info")) and
+           summary["error"]==0 and summary["warning"]==codes.get("COMPANION_MISSING",0) and
+           summary["info"]==codes.get("REF_UNVERIFIABLE",0),"图页预检诊断与统计不符")
+
+
+def route_timeline(rows, steps, initial):
+    """v3 记录只认可对应工程两轮打开、检查、回收之间的调用及结果。"""
+    check_preflight(rows,initial)
+    index, = [k for k in initial if k.endswith(".eprj3")]
+    actual=[]
+    sessions=[]
+    for row in rows:
+        event=row.get("event")
+        if event=="session_opened":
+            ensure(row["fixture"]==index, "打开的工程与预检不一致")
+        if event in ("session_opened","session_closed"):
+            sessions.append(row["session"])
+        if event and event!="session_verified":
+            actual.append(event)
+        for key in ("initial_files","saved_files","receipt"):
+            if key in row:
+                actual.append(key)
+        step=row.get("step")
+        if step and not re.fullmatch("(initial|reopen)-project-[0-9]+",step):
+            actual.append(step+("-result" if "result" in row else ""))
+    expected=["template_profile","initial_files","session_opened","initial"]
+    for step in steps:
+        if step=="initial-geometry":
+            expected.append("preflight")
+        if step=="reopen-sch":
+            expected.extend(["saved_files","session_closed","session_opened","reopen"])
+        expected.extend([step,step+"-result"])
+    expected.extend(["session_closed","receipt","pcb_format"])
+    ensure(actual==expected,"调用、预检、保存或重开顺序异常")
+    ensure(sessions[0]==sessions[1]!=sessions[2]==sessions[3],"回收会话不匹配")
+
+
 def route_report(rows):
     from route_loop import (SPEC, geometry, PATHS, endpoints as check_pads, clean,
                             compare as compare_loop, check_receipt)
@@ -230,11 +276,38 @@ def route_report(rows):
               "after","drc","reopen-sch","reopen-pcb","reopened","again-drc"]
     header,=[r for r in rows if "initial_files" in r]
     version=header.get("route_version",1)
-    ensure(type(version) is int and version in (1,2),"未知布线证据版本")
-    if version==2:
+    ensure(type(version) is int and version in (1,2,3),"未知布线证据版本")
+    from switch_loop import require_clean_erc, BUILD
+    from footprint_probe import require_layer
+    from route_loop import RED_PATHS
+    led=header["led"] if version==3 else "C2290"
+    ensure(led in ("C2286","C2290"), "未知布线料号")
+    spec,paths=(PARTS,RED_PATHS) if led=="C2286" else (SPEC,PATHS)
+    if version==3:
+        ensure(header["build"]==BUILD and all(type(r.get("exit_code")) is int and r["exit_code"]==0
+               for r in rows if "command" in r),"构建异常或存在失败命令")
+        for phase in ("before","reopen"):
+            expected.insert(expected.index(phase+"-pcb"),phase+"-erc")
+            if led=="C2286":
+                expected.insert(expected.index(phase+"-pcb"),phase+"-layer")
+        pre,=[r for r in rows if r.get("event")=="template_profile"]
+        ensure(pre["files"]==header["initial_files"] and format_details(pre["report"])[0]==0
+               and rows.index(pre)<rows.index(header),"模板预检不完整")
+        if led=="C2286":
+            ensure(pre["original"]==pre["files"],"同步后的模板不应被修改")
+    if version>=2:
         expected.insert(expected.index("save"),"before-save-pcb")
     ensure([r["step"] for r in entries]==expected,"回读链不完整")
     results={r["step"]:r["result"] for r in entries}
+    if version==3:
+        route_timeline(rows,expected,header["initial_files"])
+        for phase in ("before","reopen"):
+            ensure(results[phase+"-sch"]["ready"]["ok"] is True,"原理图未就绪")
+            require_clean_erc(results[phase+"-erc"])
+            if led=="C2286":
+                require_layer(results[phase+"-layer"])
+        ensure(type(results["rest"]["remaining"]) is int and results["rest"]["remaining"]==0 and
+               results["rest"]["more"] is False,"保存前飞线证据异常")
     ensure([r["event"] for r in rows if r.get("event") in {"session_opened","session_closed"}]
            ==["session_opened","session_closed"]*2,"会话回收证据不完整")
     ensure(all(r["other_sessions_unchanged"] is True for r in rows if r.get("event")=="session_closed"),
@@ -249,20 +322,20 @@ def route_report(rows):
            "文件范围变化")
     ensure(results["save"] is True and results["before-sch"]["netlist"]==results["reopen-sch"]["netlist"]
            and results["before-pcb"]==results["reopen-pcb"],"重开器件变化")
-    if version==2:
+    if version>=2:
         ensure(results["before-save-pcb"]==results["before-pcb"],"保存前器件或网表变化")
-    check_pads(results["reopen-pcb"])
+    check_pads(results["reopen-pcb"],paths)
     receipt=compare_loop(original["project"],digest(saved),results["reopen-sch"]["netlist"],
-                         results["reopen-pcb"],SPEC)
+                         results["reopen-pcb"],spec)
     proof,=[r for r in rows if "receipt" in r]
     same_implementation=check_receipt(proof["receipt"],receipt)
     start=results["initial-geometry"]
     ensure(start["remaining"]==4 and start["more"] is False and not start["lines"] and not start["outlines"],"起点")
     for step in ("trial","trial-check"):
-        geometry(results[step],{"SW_OUT":PATHS["SW_OUT"]})
+        geometry(results[step],{"SW_OUT":paths["SW_OUT"]})
     ensure(results["trial-check"]["remaining"]==3 and results["trial-check"]["more"] is False,"试线变化")
     for step in ("rest","after","reopened"):
-        geometry(results[step],PATHS)
+        geometry(results[step],paths)
     passed=clean(results["after"],results["drc"]) and clean(results["reopened"],results["again-drc"])
     ensure(proof["passed"] is passed,"DRC 回执异常")
     check=rows[-1]
@@ -270,7 +343,7 @@ def route_report(rows):
            and not any(r.get("event")=="pcb_format" for r in rows[:-1]),"缺少唯一同版格式结果")
     errors,known=format_details(check["report"])
     valid=errors==0
-    return dict(source="route-log",before_save_checked=version==2,same_implementation=same_implementation,
+    return dict(source="route-log",before_save_checked=version>=2,led=led,erc_checked=version==3,same_implementation=same_implementation,
                 status="matched" if passed and valid else "blocked",
                 pcb_format=valid,errors=errors,electrical=passed,preference_and_display=known,
                 warnings=check["report"]["summary"]["warning"],info=check["report"]["summary"]["info"],
@@ -311,10 +384,7 @@ def seed_report(rows):
     index, = [k for k in initial if k.endswith(".eprj3")]
     ensure(initial.keys() == saved.keys() and {k for k in saved if saved[k] != initial[k]}
            == {index,"pcb/PCB1.epcb2"}, "保存范围异常")
-    pre, = [r for r in rows if r.get("event") == "preflight"]
-    ensure(pre["valid"] is True and pre["summary"]["error"] == 0 and
-           pre["files"] == {k:initial[k] for k in (index,"sch/Schematic1/P1.esch2","pcb/PCB1.epcb2")},
-           "图页预检不符")
+    check_preflight(rows,initial)
     checks = [r for r in rows if r.get("event") == "pcb_format"]
     for check, files in zip(checks, (initial,saved), strict=True):
         ensure(check["files"] == files and format_details(check["report"])[0] == 0, "PCB 格式未通过")
@@ -346,6 +416,14 @@ def replay(sample):
     rows=[decode(line) for line in raw.decode("utf8").splitlines()]
     result=seed_report(rows) if sample.startswith("eda-seeded-") else route_report(rows)
     source_check(path.parent,rows[-1]["files"])
+    from live_readback import files, hashes
+    from template_profile import verify_links
+    fixture,=path.parent.glob("Lab-*/*.eprj3")
+    snapshot=files(fixture.parent)
+    state,=[r["project"] for r in rows if r.get("step")=="initial"]
+    verify_links(snapshot,fixture.name,state)
+    ensure(hashes(snapshot)==rows[-1]["files"], "跨文档核验期间文件变化")
+    result["links_checked"]=True
     ensure(raw==path.read_bytes(),"日志变化")
     return result
 

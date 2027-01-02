@@ -18,6 +18,11 @@ def schema_ok(value):
     counts=value["summary"]
     rules={"COMPANION_MISSING":"warning","REF_UNVERIFIABLE":"info"}
     problems=value["problems"]
+    from collections import Counter
+    require(isinstance(problems,list) and all(isinstance(p,dict) for p in problems),"原理图诊断不是明细列表")
+    codes=counts.get("byCode")
+    require(isinstance(codes,dict) and all(type(n) is int and n>0 for n in codes.values()) and
+            codes==dict(Counter(p["code"] for p in problems)),"原理图诊断码统计不符")
     for key in ("error","warning","info"):
         require(type(counts[key]) is int and counts[key]>=0 and
                 counts[key]==sum(p["severity"]==key for p in problems),"格式结果不完整")
@@ -239,6 +244,8 @@ def pin_positions(results,spec=PARTS):
 
 def run(*, control=False, protected=()):
     require(control is True,"本机新建仅限 C2290，禁止重放未决 C2286")
+    require(not any(placement_timeout(name) for name in protected),
+            "未决放件不能由保护参数绕过。请先只读核验，已同步归档用 route_loop.py")
     parts_spec = dict(PARTS)
     if control:
         parts_spec["LED1"]=("C2290","KT-0603W","LED0603-R-RD_WHITE",100,205)
@@ -281,16 +288,22 @@ def run(*, control=False, protected=()):
     first = erc("erc")
     require_clean_erc(first)
     checked=preflight(lab,path)
-    check_custom_layers((path.parent/"sch/Schematic1/P1.esch2").read_bytes())
+    from live_readback import files, hashes
+    from template_profile import verify_links, PAGE
+    snapshot=files(path.parent)
+    verify_links(snapshot,path.name,state)
+    check_custom_layers(snapshot[PAGE])
     empty = call("pcb","initial-pcb",READ_PCB)
     require_empty_pcb(empty, project)
-    require(source_hashes(path)==checked,"导入前源变化")
+    require(source_hashes(path)==checked and files(path.parent)==snapshot,"导入前源变化")
     print("原理图预检和 ERC 通过，空板同步一次",flush=True)
     require(call("pcb","eco",ECO)["imported"] is True, "ECO")
     pcb = call("pcb","read-pcb",READ_PCB)
     compare(project,digest(initial),sch,pcb,parts_spec)
     require(call("pcb","save","return await eda.pcb_Document.save();") is True, "保存")
-    saved = source_hashes(path)
+    current=files(path.parent)
+    verify_links(current,path.name,state)
+    saved = hashes(current)
     require(all(saved[k] != v for k,v in initial.items() if k.endswith((".esch2",".epcb2"))), "文件未更新")
     lab.record(initial_files=initial,saved_files=saved)
     check_target(lab,path,sid,base)
@@ -304,11 +317,11 @@ def run(*, control=False, protected=()):
     second = erc("reopen-erc")
     require_clean_erc(second)
     board = call("pcb","reopen-pcb",READ_PCB)
-    require(actual == sch and board == pcb and source_hashes(path)==saved, "重开差异")
+    require(actual == sch and board == pcb and hashes(files(path.parent))==saved, "重开差异")
     receipt = compare(project,digest(saved),actual,board,parts_spec)
     check_target(lab,path,sid,base)
     close_fixture(lab,path,sid,base)
-    require(source_hashes(path)==saved, "回收后变化")
+    require(hashes(files(path.parent))==saved, "回收后变化")
     lab.record(receipt=receipt,erc_clean=first["strict_pass"] and second["strict_pass"])
     print("4 nets matched; ERC counts",len(first["violations"]),len(second["violations"]))
     if control:
@@ -317,7 +330,6 @@ def run(*, control=False, protected=()):
         require(src==path,"复核目标变化")
         reader=SessionReader(lab.executable)
         require(reader.verify_build()==BUILD,"构建变化")
-        from live_readback import hashes
         report=validate_pcb(lambda *args:reader._query(*args)[0],path,hashes(raw))
         print("PCB 严格格式",report["summary"],report["fields"])
         if not report["ok"]:

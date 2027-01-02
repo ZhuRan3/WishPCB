@@ -121,7 +121,7 @@ class Case(unittest.TestCase):
         project = dict(project="p",ready=True)
         clean = dict(status="checked",strict_pass=True,violations=[])
         rows = [dict(build=loop.BUILD,initial=initial),
-                dict(event="preflight",valid=True,summary=dict(error=0),files=initial),
+                dict(event="preflight",valid=True,summary=fmt["summary"],files=initial),
                 dict(event="pcb_format",files=initial,report=fmt)]
         def session(key,phase,items):
             rows.extend([dict(event="session_opened",session=key),dict(step=phase,project=project,waited=["project","documents"])])
@@ -178,8 +178,95 @@ class Case(unittest.TestCase):
         with self.assertRaises(ValueError):
             check()
 
+    def test_pending_placement_blocks_new_placement(self):
+        from unittest.mock import patch
+        with patch.object(loop, "placement_timeout",return_value=True), patch.object(loop, "begin") as begin:
+            with self.assertRaisesRegex(ValueError, "未决放件"):
+                loop.run(control=True, protected=["eda-loop-held"])
+            begin.assert_not_called()
+
+    def test_schema_diagnostics(self):
+        problem=dict(docType="SCH_PAGE",code="REF_UNVERIFIABLE",severity="info")
+        header=dict(error=0,warning=0,info=1,byCode={"REF_UNVERIFIABLE":1})
+        loop.schema_ok(dict(ok=True,summary=header,problems=[problem]))
+        for codes in ({"REF_UNVERIFIABLE":True},{"SCHEMA_REQUIRED":1},{},None):
+            with self.assertRaises(ValueError):
+                loop.schema_ok(dict(ok=True,summary=dict(header,byCode=codes),problems=[problem]))
+        for bad in ({},None,False):
+            with self.assertRaises(ValueError):
+                loop.schema_ok(dict(ok=True,summary=dict(header,info=0,byCode={}),problems=bad))
+
+    def test_red_route_replay(self):
+        from loop_review import route_report
+        from route_loop import RED_PATHS, BOX
+        from tool_request import digest
+        sch,pcb = fixture()
+        ends = {k:[path[0],path[-1]] for k,path in RED_PATHS.items()}
+        for part in pcb["components"]:
+            for pad in part["pads"]:
+                pad["x"],pad["y"]=ends[pad["net"]].pop()
+        initial={k:"1"*64 for k in ("test.eprj3","pcb/PCB1.epcb2","sch/Schematic1/P1.esch2")}
+        saved={**initial,"pcb/PCB1.epcb2":"2"*64}
+        fmt=dict(ok=True,fields=[],summary=dict(error=0,warning=0,info=0,byCode={}))
+        state=dict(project="p",ready=True)
+        layer=[dict(id=71,type="CUSTOM",name="LeadShapeLayer",layerStatus=1,locked=False,color="#cc9999")]
+        erc=dict(status="checked",strict_pass=True,violations=[])
+        drc=dict(passed=True,groups=[])
+        def geometry(nets):
+            lines=[]
+            for net in nets:
+                path=RED_PATHS[net]
+                for a,b in zip(path,path[1:]):
+                    lines.append(dict(id=str(len(lines)),layer=1,width=10,net=net,a=a,b=b))
+            return dict(lines=lines,outlines=[BOX] if nets else [],remaining=4-len(nets),more=False)
+        rows=[dict(event="template_profile",files=initial,original=initial,report=fmt),
+              dict(initial_files=initial,build=loop.BUILD,route_version=3,led="C2286")]
+        def add(key,result):
+            rows.extend([dict(step=key),dict(step=key,result=result)])
+        for index,phase in enumerate(("before","reopen")):
+            rows.extend([dict(event="session_opened",session=str(index),fixture="test.eprj3"),
+                         dict(step="reopen" if index else "initial",project=state)])
+            add(phase+"-sch",dict(ready=dict(ok=True),netlist=sch))
+            add(phase+"-erc",erc)
+            add(phase+"-layer",layer)
+            add(phase+"-pcb",pcb)
+            if not index:
+                rows.append(dict(event="preflight",files=initial,valid=True,summary=fmt["summary"]))
+                add("initial-geometry",geometry([]))
+                for trial in ("trial","trial-check"):
+                    add(trial,geometry(["SW_OUT"]))
+                add("rest",geometry(RED_PATHS))
+                add("before-save-pcb",pcb)
+                add("save",True)
+                add("after",geometry(RED_PATHS))
+                add("drc",drc)
+                rows.append(dict(saved_files=saved))
+            else:
+                add("reopened",geometry(RED_PATHS))
+                add("again-drc",drc)
+            rows.append(dict(event="session_closed",session=str(index),other_sessions_unchanged=True))
+        rows.extend([dict(receipt=loop.compare("p",digest(saved),sch,pcb),passed=True),
+                     dict(event="pcb_format",report=fmt,files=saved)])
+        self.assertEqual(route_report(rows)["status"],"matched")
+        for key in ("before-erc","before-layer","save","reopen-erc","reopen-layer","again-drc"):
+            pos=next(i for i,r in enumerate(rows) if r.get("step")==key and "result" in r)
+            for bad in (rows[:pos]+rows[pos+1:],rows[:pos]+[rows[pos-1]]+rows[pos:]):
+                with self.assertRaises(ValueError):
+                    route_report(bad)
+        pos=next(i for i,r in enumerate(rows) if r.get("event")=="preflight")
+        close=next(i for i,r in enumerate(rows) if r.get("event")=="session_closed")
+        for bad in (rows[:pos]+rows[pos+1:],rows[:pos]+[rows[close]]+rows[pos:close]+rows[close+1:]):
+            with self.assertRaises(ValueError):
+                route_report(bad)
+        for change in (dict(valid=False),dict(files=saved),dict(summary=dict(fmt["summary"],error=1))):
+            with self.assertRaises(ValueError):
+                route_report(rows[:pos]+[dict(rows[pos],**change)]+rows[pos+1:])
+        for row in (dict(led="C2290"),dict(build="wrong")):
+            with self.assertRaises(ValueError):
+                route_report([rows[0],dict(rows[1],**row)]+rows[2:])
+
     def test_schema(self):
-        empty=dict(ok=True,summary=dict(error=0,warning=0,info=0),problems=[])
+        empty=dict(ok=True,summary=dict(error=0,warning=0,info=0,byCode={}),problems=[])
         loop.schema_ok(empty)
         for bad in (dict(empty,ok=False),dict(empty,summary=dict(error=6,warning=0,info=0)),
                     dict(empty,summary=dict(error=0,warning=1,info=0),
