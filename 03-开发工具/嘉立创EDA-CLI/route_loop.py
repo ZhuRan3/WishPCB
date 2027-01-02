@@ -8,7 +8,7 @@ import shutil
 import tempfile
 
 from switch_loop import (ROOT, BUILD, LoopLab, PARTS, SessionReader, compare, check_target,
-                         open_fixture, close_fixture, read_project, invoke_document, preflight)
+                         open_fixture, close_fixture, read_project, invoke_document, preflight, protected_sessions)
 from live_readback import files, hashes, select
 from 器件实验 import READ_PCB, READ_SCH, PCB_DRC
 from reconcile_batch import require
@@ -184,23 +184,7 @@ def run(sample,protected=(),*,check_only=False,template=False):
     require(reader._query("mode","query")[0]["mode"] in
             ("OFFLINE","HALF_OFFLINE"),"构建或模式")
     base=reader.sessions()
-    allowed=set()
-    for folder in protected:
-        require(re.fullmatch("eda-(loop|recovery|attribute)-[a-z0-9_-]+",folder),"保护目录")
-        if folder.startswith("eda-attribute-"):
-            evidence=ROOT/folder/"evidence.jsonl"
-            require(evidence.resolve(strict=True)==evidence,"保护路径变化")
-            rows=[decode(s) for s in evidence.read_text("utf8").splitlines()]
-            require(rows[-4:]==[dict(step="eco"),dict(command="invoke",exit_code=3),
-                    dict(command="invoke",error_code="REQUEST_TIMEOUT",execution_state="UNKNOWN_OR_STILL_RUNNING"),
-                    dict(command="invoke",diagnostic=None)],"未决状态不符")
-        f,=(ROOT/folder).glob("Lab-*/*.eprj3")
-        if folder.startswith("eda-attribute-"):
-            require(hashes(files(f.parent))==rows[0]["initial"],"未决工程磁盘变化")
-        row=select(base,f)
-        require(row["headless"] is True and row["origin"]=="cli","受保护会话变化")
-        allowed.add(row["sessionId"])
-    require({s["sessionId"] for s in base if s["status"]!="closed"}==allowed,"存在其他窗口")
+    allowed=protected_sessions(base,protected)
     lab=LoopLab(cli,Path(tempfile.mkdtemp(prefix="eda-route-",dir=ROOT)))
     path=lab.workdir/src.parent.name/src.name
     for k,data in raw.items():

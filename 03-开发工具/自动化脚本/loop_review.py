@@ -278,15 +278,73 @@ def route_report(rows):
                 physical=len(results["reopen-pcb"]["components"]),write_authorized=False,stage_approved=False)
 
 
+def seed_report(rows):
+    """只重算 C2286 已关闭副本的日志；不执行脚本，不推定布线或 DRC。"""
+    from footprint_probe import require_layer
+    from switch_loop import BUILD, require_empty_pcb, require_clean_erc, compare
+    from route_loop import check_receipt
+    steps = ["read-sch","erc","empty","inspect-layer","eco","after","save",
+             "reopen-sch","reopen-erc","reopen-pcb","reopen-layer"]
+    events = ["preflight","pcb_format","session_opened","session_closed",
+              "session_opened","session_closed","pcb_format"]
+    timeline = []
+    for row in rows:
+        if "command" in row:
+            ensure(row.get("exit_code") == 0, "记录包含失败命令")
+        if "event" in row and row["event"] != "session_verified":
+            timeline.append(row["event"])
+        if "step" in row and not re.fullmatch("(initial|reopen)-project-[0-9]+", row["step"]):
+            timeline.append(row["step"] + ("-result" if "result" in row else ""))
+    pairs = [v for s in steps for v in (s, s+"-result")]
+    ensure(timeline == events[:3]+["initial"]+pairs[:14]+events[3:5]+["reopen"]+pairs[14:]+events[5:],
+           "同步、保存或重开顺序不符")
+    ensure(rows[0]["build"] == BUILD and rows[-1].get("event") == "pcb_format", "构建或终态不符")
+    opened = [r["session"] for r in rows if r.get("event") == "session_opened"]
+    closed = [r["session"] for r in rows if r.get("event") == "session_closed"
+              and r["other_sessions_unchanged"] is True]
+    ensure(opened == closed and len(set(opened)) == 2, "回收证据不足")
+    first, second = [r["project"] for r in rows if "project" in r]
+    ensure(first == second and first["ready"] is True, "工程或文档变化")
+    project = first["project"]
+    initial = rows[0]["initial"]
+    saved, = [r["saved_files"] for r in rows if "saved_files" in r]
+    index, = [k for k in initial if k.endswith(".eprj3")]
+    ensure(initial.keys() == saved.keys() and {k for k in saved if saved[k] != initial[k]}
+           == {index,"pcb/PCB1.epcb2"}, "保存范围异常")
+    pre, = [r for r in rows if r.get("event") == "preflight"]
+    ensure(pre["valid"] is True and pre["summary"]["error"] == 0 and
+           pre["files"] == {k:initial[k] for k in (index,"sch/Schematic1/P1.esch2","pcb/PCB1.epcb2")},
+           "图页预检不符")
+    checks = [r for r in rows if r.get("event") == "pcb_format"]
+    for check, files in zip(checks, (initial,saved), strict=True):
+        ensure(check["files"] == files and format_details(check["report"])[0] == 0, "PCB 格式未通过")
+    results = {r["step"]:r["result"] for r in rows if "result" in r}
+    require_empty_pcb(results["empty"], project)
+    for key in ("inspect-layer","reopen-layer"):
+        require_layer(results[key])
+    for key in ("erc","reopen-erc"):
+        require_clean_erc(results[key])
+    sch = results["read-sch"]["netlist"]
+    board = results["after"]
+    ensure(results["eco"]["imported"] is True and results["save"] is True and
+           sch == results["reopen-sch"]["netlist"] and board == results["reopen-pcb"], "工程重开不一致")
+    proof, = [r for r in rows if "receipt" in r]
+    same = check_receipt(proof["receipt"], compare(project,digest(saved),sch,board))
+    ensure(proof["erc_clean"] is True, "ERC 回执异常")
+    return dict(source="seeded-log",status="matched",same_implementation=same,eco_count=1,
+                layer=71,physical=len(board["components"]),pcb_format=True,erc_clean=True,
+                drc_checked=False,write_authorized=False,stage_approved=False)
+
+
 def replay(sample):
-    if not sample.startswith("eda-route-"):
+    if not sample.startswith(("eda-route-","eda-seeded-")):
         return incident(sample)
-    ensure(re.fullmatch("eda-route-[a-z0-9_-]+",sample),"目录异常")
+    ensure(re.fullmatch("eda-(route|seeded)-[a-z0-9_-]+",sample),"目录异常")
     path=ROOT/sample/"evidence.jsonl"
     ensure(path.resolve(strict=True)==path and path.stat().st_size<8000000,"路径异常")
     raw=path.read_bytes()
     rows=[decode(line) for line in raw.decode("utf8").splitlines()]
-    result=route_report(rows)
+    result=seed_report(rows) if sample.startswith("eda-seeded-") else route_report(rows)
     source_check(path.parent,rows[-1]["files"])
     ensure(raw==path.read_bytes(),"日志变化")
     return result
