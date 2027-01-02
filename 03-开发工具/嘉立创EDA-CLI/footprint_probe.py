@@ -11,6 +11,7 @@ from switch_loop import (BUILD, ROOT, LoopLab, SessionReader, PARTS, check_targe
                          read_project, close_fixture, invoke_document, FOCUS_DOCUMENT, CHECK_ERC,
                          ECO, READ_SCH, READ_PCB, preflight, verify, compare, require)
 from tool_request import decode, digest
+from template_profile import verify_links
 from switch_loop import require_empty_pcb, require_clean_erc
 
 PAGE="sch/Schematic1/P1.esch2"
@@ -72,8 +73,7 @@ def inputs(name,control):
     sch,=[r["result"]["netlist"] for r in rows if r.get("step")=="read-sch" and "result" in r]
     verify(sch,state["project"],"schematic")
     raw=files(fixture.parent)
-    require(set(raw)=={fixture.name,PAGE,"pcb/PCB1.epcb2","panel/Panel1.epan2","sch/Schematic1/Schematic1.ecfg"},
-            "样例文件集合")
+    verify_links(raw,fixture.name,state)
     recorded=[r["files"] for r in rows if r.get("step","").startswith("post-eco-") and "files" in r]
     require(len(recorded)>=2 and all(v==hashes({k:raw[k] for k in (fixture.name,PAGE,"pcb/PCB1.epcb2")})
                                     for v in recorded),"实验来源变化")
@@ -155,6 +155,7 @@ def seed_template(lab, path, base, state, copied):
     close_fixture(lab, path, sid, base)
     current = files(path.parent)
     saved_delta(copied, current, path, state["pcb"])
+    verify_links(current,path.name,state)
     report = format_report(lab, path, hashes(current))
     require(report["summary"]["byCode"].get("SCHEMA_REQUIRED") == 4 and
             sorted(report["fields"]) == sorted([["PREFERENCE","preferenceConfig"]]+[["PRIMITIVE","display"]]*3),
@@ -200,6 +201,7 @@ def run(name,control,*,live=False,protected=(),layer_template=False):
             stream.write(content)
     copied=files(path.parent)
     require(copied==seed,"模板复制差异")
+    verify_links(copied,path.name,state)
     lab.record(build=BUILD,source=hashes(raw),initial=hashes(copied))
     checked=preflight(lab,path)
     require(format_report(lab,path,hashes(copied))["ok"] is True,"模板格式阻断")
@@ -227,9 +229,11 @@ def run(name,control,*,live=False,protected=(),layer_template=False):
     board=call("pcb","after",READ_PCB)
     compare(project,digest(checked),actual,board)
     require(call("pcb","save","return await eda.pcb_Document.save();") is True,"未保存")
-    saved=hashes(files(path.parent))
-    require(saved["pcb/PCB1.epcb2"]!=hashes(copied)["pcb/PCB1.epcb2"] and saved[PAGE]==hashes(copied)[PAGE],
-            "保存范围异常")
+    from route_loop import saved_delta
+    current=files(path.parent)
+    saved_delta(copied,current,path,new["pcb"])
+    verify_links(current,path.name,new)
+    saved=hashes(current)
     lab.record(saved_files=saved)
     check_target(lab,path,sid,base)
     close_fixture(lab,path,sid,base)

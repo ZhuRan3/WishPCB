@@ -8,6 +8,61 @@ import route_loop as route
 
 
 class Case(unittest.TestCase):
+    def test_project_links(self):
+        import json
+        from template_profile import verify_links, PCB, PAGE, SCHEMATIC
+        profile = dict(boards={"b":dict(uuid="b",title="Board1")},
+                       pcbs={"p":dict(uuid="p",board="b",title="PCB1")},
+                       schematics={"s":dict(uuid="s",board="b",name="Schematic1")},
+                       sheets={"g":dict(uuid="g",schematic_uuid="s",title="P1")})
+        def doc(kind,uid,title,**ref):
+            def row(t,data):
+                return (json.dumps(dict(type=t))+"||"+json.dumps(data)+"|\n").encode()
+            return (row("DOCHEAD",dict(docType=kind,uuid=uid,editVersion="4.1.128"))+
+                    row("META",dict(title=title,**ref)))
+        idx="Lab-1234567890.eprj3"
+        files={idx:json.dumps(dict(name=idx[:-6],profile=profile)).encode(),
+               PCB:doc("PCB","p","PCB1",board="b"),PAGE:doc("SCH_PAGE","g","P1",schematic="s"),
+               SCHEMATIC:doc("SCH","s","Schematic1",board="b"),"panel/Panel1.epan2":b""}
+        ids=dict(pcb="p",sch="g")
+        verify_links(files,idx,ids)
+        for key,old in [(PCB,b'"b"'),(PAGE,b'"s"'),(SCHEMATIC,b'"b"'),(idx,b'"P1"'),(idx,b'"board": "b"')]:
+            bad={**files,key:files[key].replace(old,b'"x"' if key!=idx or old==b'"P1"' else b'"board": "x"',1)}
+            with self.assertRaises(ValueError):
+                verify_links(bad,idx,ids)
+        for key in (PCB,SCHEMATIC,PAGE):
+            with self.assertRaises(ValueError):
+                verify_links({**files,key:files[key]*2},idx,ids)
+        with self.assertRaises(ValueError):
+            verify_links(files,idx,dict(ids,pcb="other"))
+
+    def test_seeded_routes(self):
+        points = {"SW_OUT":[241.7,327.1],"VIN":[627.1,787.2],
+                  "LED_A":[101.5,182.4],"RETURN":[42.4,887.2]}
+        pads=[dict(net=k,x=x,y=-366.2 if x in (787.2,887.2) else -316.2)
+              for k,ends in points.items() for x in ends]
+        board=dict(components=[dict(pads=pads)])
+        route.endpoints(board,route.RED_PATHS)
+        with self.assertRaises(ValueError):
+            route.endpoints(board)
+        pads[0]["x"]+=0.1
+        with self.assertRaises(ValueError):
+            route.endpoints(board,route.RED_PATHS)
+
+    def test_reject_false_zero(self):
+        drc=dict(passed=True,groups=[])
+        for value in (False,0.0,None):
+            self.assertFalse(route.clean(dict(remaining=value,more=False),drc))
+
+    def test_refuse_partial_archive(self):
+        from unittest.mock import patch
+        with patch.object(route, "source", side_effect=ValueError("incomplete")), \
+             patch.object(route, "SessionReader") as reader, patch.object(route.tempfile,"mkdtemp") as create:
+            with self.assertRaises(ValueError):
+                route.run("eda-seeded-bad")
+            reader.assert_not_called()
+            create.assert_not_called()
+
     def test_template_scope(self):
         import json
         from template_profile import template_bytes

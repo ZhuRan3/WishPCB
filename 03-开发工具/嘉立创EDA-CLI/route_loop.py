@@ -1,4 +1,4 @@
-"""仅用于已复验的 C2290 固定布局样例。新副本、固定几何、无生产放行。"""
+"""仅用于已复验的 C2290 和 C2286 固定布局样例。新副本、固定几何、无生产放行。"""
 import argparse
 from collections import Counter
 from math import isclose
@@ -13,6 +13,7 @@ from live_readback import files, hashes, select
 from 器件实验 import READ_PCB, READ_SCH, PCB_DRC
 from reconcile_batch import require
 from tool_request import digest, decode
+from template_profile import verify_links, PAGE, PCB
 
 SPEC=dict(PARTS,LED1=("C2290","KT-0603W","LED0603-R-RD_WHITE",100,205))
 BOX=["R",-120,-80,1170,540,0,0]
@@ -22,6 +23,13 @@ PATHS={
     "LED_A":[[93.1,-266.2],[116.9,-266.2],[166.9,-316.2]],
     "VIN":[[611.5,-316.2],[721.6,-316.2],[771.6,-366.2]],
     "RETURN":[[30.1,-266.2],[30.1,-475],[65.1,-510],[836.6,-510],[871.6,-475],[871.6,-366.2]],
+}
+# C2286 的实际焊盘坐标与白灯不同。只对已回收的四件固定布局有效。
+RED_PATHS={
+    "SW_OUT":[[241.7,-316.2],[327.1,-316.2]],
+    "LED_A":[[101.5,-316.2],[182.4,-316.2]],
+    "VIN":[[627.1,-316.2],[737.2,-316.2],[787.2,-366.2]],
+    "RETURN":[[42.4,-316.2],[42.4,-475],[77.4,-510],[852.2,-510],[887.2,-475],[887.2,-366.2]],
 }
 READ="""
 const lines=(await eda.pcb_PrimitiveLine.getAll()).map(l=>({
@@ -49,10 +57,10 @@ for(const [net,path] of Object.entries(expected.batch)){
 """ + READ
 
 
-def endpoints(board):
+def endpoints(board,paths=PATHS):
     pads=[p for c in board["components"] for p in c["pads"]]
     require(len(pads)==8,"焊盘总数")
-    for name,points in PATHS.items():
+    for name,points in paths.items():
         actual=sorted([p["x"],p["y"]] for p in pads if p["net"]==name)
         require(actual==sorted([points[0],points[-1]]),"端点不符 "+name)
 
@@ -61,7 +69,8 @@ def geometry(data,paths):
     require(data["outlines"]==[BOX],"板框不符")
     expected=sorted((net,sorted([a,b])) for net,path in paths.items() for a,b in zip(path,path[1:]))
     lines=data["lines"]
-    require(all(l["id"] and l["layer"]==1 and l["width"]==10 for l in lines)
+    require(all(isinstance(l["id"],str) and l["id"] and type(l["layer"]) is int and l["layer"]==1
+                and type(l["width"]) in (int,float) and l["width"]==10 for l in lines)
             and len({l["id"] for l in lines})==len(lines),"走线属性")
     actual=sorted((l["net"],sorted([l["a"],l["b"]])) for l in lines)
     require(len(expected)==len(actual),"段数不符")
@@ -73,7 +82,7 @@ def geometry(data,paths):
 
 
 def clean(data,drc):
-    return (data["remaining"]==0 and data["more"] is False and drc["passed"] is True
+    return (type(data["remaining"]) is int and data["remaining"]==0 and data["more"] is False and drc["passed"] is True
             and drc["groups"]==[])
 
 
@@ -88,29 +97,58 @@ def check_receipt(prior,current):
 
 
 def source(sample):
-    require(re.fullmatch("eda-loop-[a-z0-9_-]+",sample) and ROOT.resolve(strict=True)==ROOT,"路径")
+    """只接受已完成一次 ECO、保存、重开复验并回收的本地样例。"""
+    from switch_loop import require_clean_erc, require_empty_pcb, check_custom_layers
+    seeded = sample.startswith("eda-seeded-")
+    require(re.fullmatch("eda-(loop|seeded)-[a-z0-9_-]+", sample) and ROOT.resolve(strict=True)==ROOT,"路径")
     folder=ROOT/sample
     log=folder/"evidence.jsonl"
-    require(log.resolve(strict=True)==log,"日志路径")
-    rows=[decode(s) for s in log.read_text("utf8").splitlines()]
-    def lookup(step,field):
+    require(log.resolve(strict=True)==log and log.stat().st_size<8000000,"日志路径或大小")
+    evidence=log.read_bytes()
+    rows=[decode(s) for s in evidence.decode("utf8").splitlines()]
+    def lookup(step,field="result"):
         value,=[r[field] for r in rows if r.get("step")==step and field in r]
         return value
-    saved,=[r["saved_files"] for r in rows if "saved_files" in r]
+    require([r["build"] for r in rows if "build" in r]==[BUILD] and
+            all(type(r.get("exit_code")) is int and r["exit_code"]==0 for r in rows if "command" in r),
+            "来源构建不符或含失败命令")
     fixture,=folder.glob("Lab-*/*.eprj3")
     require(fixture.stem==fixture.parent.name and re.fullmatch("Lab-[a-f0-9]{10}",fixture.stem),"样例")
     raw=files(fixture.parent)
-    require(set(raw)=={fixture.name,"pcb/PCB1.epcb2","panel/Panel1.epan2","sch/Schematic1/P1.esch2",
-                       "sch/Schematic1/Schematic1.ecfg"} and hashes({k:raw[k] for k in saved})==saved
-            and set(saved)=={fixture.name,"pcb/PCB1.epcb2","sch/Schematic1/P1.esch2"},"源变化")
+    saved,=[r["saved_files"] for r in rows if "saved_files" in r]
+    keys=set(raw) if seeded or len(saved)==5 else {fixture.name,PCB,PAGE}
+    require(set(saved)==keys and hashes({k:raw[k] for k in keys})==saved,"归档文件变化")
     state=lookup("initial","project")
-    require(state==lookup("reopened","project") and any(r.get("control") is True for r in rows)
-            and rows[-1]["erc_clean"] is True and rows[-1]["receipt"]["status"]=="matched","非通过样例")
-    sch=lookup("reopen-sch","result")["netlist"]
-    board=lookup("reopen-pcb","result")
-    current=compare(state["project"],digest(saved),sch,board,SPEC)
-    check_receipt(rows[-1]["receipt"],current)
-    endpoints(board)
+    verify_links(raw,fixture.name,state)
+    check_custom_layers(raw[PAGE], (71,) if seeded else ())
+    require(state==lookup("reopen" if seeded else "reopened","project") and state["ready"] is True,
+            "重开身份不一致")
+    timeline=[r for r in rows if r.get("event") in ("session_opened","session_closed")]
+    require([r["event"] for r in timeline]==["session_opened","session_closed"]*2 and
+            timeline[0]["session"]!=timeline[2]["session"] and
+            all(a["fixture"]==fixture.name and a["session"]==b["session"] and b["other_sessions_unchanged"] is True
+                for a,b in zip(timeline[::2],timeline[1::2])), "来源回收证据不完整")
+    for step in ("erc","reopen-erc"):
+        require_clean_erc(lookup(step))
+    require_empty_pcb(lookup("empty" if seeded else "initial-pcb"),state["project"])
+    require([r for r in rows if r.get("step")=="eco" and "result" not in r]==[{"step":"eco"}] and
+            lookup("eco")["imported"] is True and lookup("save") is True,"非单次有效同步")
+    sch=lookup("reopen-sch")["netlist"]
+    board=lookup("reopen-pcb")
+    require(lookup("read-sch")["ready"]["ok"] is True and lookup("reopen-sch")["ready"]["ok"] is True and
+            sch==lookup("read-sch")["netlist"] and board==lookup("after" if seeded else "read-pcb"),
+            "原理图或 PCB 保存重开差异")
+    if seeded:
+        from footprint_probe import layer_contract
+        from loop_review import seed_report
+        layer_contract(raw[PAGE])
+        require(seed_report(rows)["status"]=="matched" and rows[-1]["files"]==saved,"图层模板回放不符")
+    else:
+        require([r["control"] is True for r in rows if "control" in r]==[True] and rows[-1]["erc_clean"] is True,
+                "非对照样例")
+        check_receipt(rows[-1]["receipt"],compare(state["project"],digest(saved),sch,board,SPEC))
+    endpoints(board,RED_PATHS if seeded else PATHS)
+    require(log.read_bytes()==evidence and files(fixture.parent)==raw,"来源核验期间发生变化")
     return fixture,raw,state,sch,board
 
 
@@ -163,6 +201,11 @@ def format_report(lab,path,saved):
 
 
 def run(sample,protected=(),*,check_only=False,template=False):
+    from switch_loop import CHECK_ERC, FOCUS_DOCUMENT, require_clean_erc
+    from footprint_probe import GET_LAYER, require_layer
+    seeded=sample.startswith("eda-seeded-")
+    require(not (seeded and template), "已同步的图层样例禁止再次补模板")
+    paths,spec=(RED_PATHS,PARTS) if seeded else (PATHS,SPEC)
     src,raw,origin,sch,board=source(sample)
     cli=shutil.which("lceda-pro")
     reader=SessionReader(cli)
@@ -194,12 +237,12 @@ def run(sample,protected=(),*,check_only=False,template=False):
             f.write(data)
     require(files(path.parent)==raw and files(src.parent)==archive,"复制变化")
     print("新副本",lab.workdir.name,flush=True)
-    if template:
-        report=validate_pcb(lab.cli,path,hashes(raw))
-        lab.record(event="template_profile",original=hashes(archive),report=report)
-        require(report["ok"] is True,"模板仍有严格格式错误，未打开副本")
-        print("模板严格校验",report["summary"],flush=True)
-    lab.record(initial_files=hashes(raw),build=BUILD,route_version=2)
+    verify_links(raw,path.name,origin)
+    report=validate_pcb(lab.cli,path,hashes(raw))
+    lab.record(event="template_profile",original=hashes(archive),report=report,files=hashes(raw))
+    require(report["ok"] is True,"模板仍有严格格式错误，未打开副本")
+    print("模板严格校验",report["summary"],flush=True)
+    lab.record(initial_files=hashes(raw),build=BUILD,route_version=3,led=spec["LED1"][0])
     sid=open_fixture(lab,path,base)
     state=read_project(lab,path,sid,base,"initial")
     project=state["project"]
@@ -213,33 +256,45 @@ def run(sample,protected=(),*,check_only=False,template=False):
         check_target(lab,path,sid,base)
         return invoke_document(lab,path,sid,base,state,kind,step,script,**kwargs)
     def verify(label):
-        s=call(label+"-sch",READ_SCH,"sch")["netlist"]
+        page=call(label+"-sch",READ_SCH,"sch")
+        require(page["ready"]["ok"] is True, "原理图未就绪")
+        s=page["netlist"]
+        check_target(lab,path,sid,base)
+        step=label+"-erc"
+        erc=lab.invoke(sid,step,FOCUS_DOCUMENT+CHECK_ERC,dict(project=project,document=state["sch"],type=1))
+        lab.record(step=step,result=erc)
+        require_clean_erc(erc)
+        if seeded:
+            require_layer(call(label+"-layer",GET_LAYER))
         p=call(label+"-pcb",READ_PCB)
         require(s==sch and p==board,"器件或网表变化")
-        endpoints(p)
-        return compare(project,digest(hashes(files(path.parent))),s,p,SPEC)
+        endpoints(p,paths)
+        return compare(project,digest(hashes(files(path.parent))),s,p,spec)
     verify("before")
     preflight(lab,path)
     before=call("initial-geometry",READ)
     require(not before["lines"] and not before["outlines"] and before["remaining"]==4
             and before["more"] is False,"初始几何或飞线不符")
-    require(files(path.parent)==raw,"起始文件变化")
-    first={"SW_OUT":PATHS["SW_OUT"]}
+    require(files(path.parent)==raw and files(src.parent)==archive,"起始文件变化")
+    first={"SW_OUT":paths["SW_OUT"]}
     one=call("trial",WRITE,before=before,first=True,box=BOX,batch=first)
     geometry(one,first)
     refreshed=call("trial-check",READ)
     geometry(refreshed,first)
     require(refreshed["remaining"]==3 and refreshed["more"] is False,"试线未收敛")
-    rest={k:v for k,v in PATHS.items() if k not in first}
+    rest={k:v for k,v in paths.items() if k not in first}
     final=call("rest",WRITE,before=refreshed,first=False,batch=rest)
-    geometry(final,PATHS)
+    geometry(final,paths)
+    require(type(final["remaining"]) is int and final["remaining"]==0 and final["more"] is False,
+            "布线后飞线未清零或回读异常，停止保存")
     require(call("before-save-pcb",READ_PCB)==board,"保存前器件或网表变化")
     require(call("save","return await eda.pcb_Document.save();") is True,"保存")
     after=call("after",READ)
-    geometry(after,PATHS)
+    geometry(after,paths)
     drc=call("drc",PCB_DRC)
     current=files(path.parent)
     saved_delta(raw,current,path,state["pcb"])
+    verify_links(current,path.name,state)
     saved=hashes(current)
     lab.record(saved_files=saved)
     check_target(lab,path,sid,base)
@@ -251,7 +306,7 @@ def run(sample,protected=(),*,check_only=False,template=False):
     require(sid!=prev and read_project(lab,path,sid,base,"reopen")==state,"重开身份")
     receipt=verify("reopen")
     actual=call("reopened",READ)
-    geometry(actual,PATHS)
+    geometry(actual,paths)
     second=call("again-drc",PCB_DRC)
     require(hashes(files(path.parent))==saved and files(src.parent)==archive,"文件变化")
     check_target(lab,path,sid,base)
@@ -262,12 +317,15 @@ def run(sample,protected=(),*,check_only=False,template=False):
     print("DRC and connectivity",passed,"remaining",actual["remaining"],"groups",len(second["groups"]))
     report=format_report(lab,path,saved)
     print("PCB format",report["ok"],"errors",report["summary"]["error"])
-    return 0 if passed and report["ok"] else 2
+    from loop_review import replay
+    review=replay(lab.workdir.name)
+    print("副本",review["status"],review["led"],"segments",review["segments"],flush=True)
+    return 0 if passed and report["ok"] and review["status"]=="matched" else 2
 
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("sample")
+    parser.add_argument("sample",help="已回收的 eda-seeded- 红灯或 eda-loop- 白灯目录名。只在新副本上布线")
     parser.add_argument("--check-only",action="store_true",help="只检查归档源样例，不启动工程")
     parser.add_argument("--template",action="store_true",help="仅为已回收的 C2290 四缺项实验创建显式配置的新模板副本")
     parser.add_argument("--protect",action="append",default=[],help="仅保护已识别的后台实验，不对其操作")
